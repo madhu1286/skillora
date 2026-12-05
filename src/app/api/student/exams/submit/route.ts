@@ -1,0 +1,185 @@
+import { NextRequest, NextResponse } from "next/server";
+import { query, queryOne } from "@/lib/db";
+import { AuthError, requireRole } from "@/lib/auth/session";
+import { createNotification, sendEmail } from "@/lib/notifications";
+import {
+  checkCourseCertificateEligibility,
+  issueCourseCertificate,
+} from "@/lib/certificates/generator";
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireRole(["student", "admin"]);
+    const {
+      examId,
+      courseId,
+      answers,
+      cameraConsent,
+      verificationMethod,
+      snapshotDataUrl,
+      interruptionCount,
+      integrityEvents,
+    } = await req.json();
+
+    const exam = await queryOne<{
+      id: string;
+      title: string;
+      pass_percentage: string;
+      max_attempts: number;
+      camera_required: boolean;
+    }>(
+      `SELECT id, title, pass_percentage::text, max_attempts, camera_required
+       FROM main_examinations WHERE id = $1 AND course_id = $2`,
+      [examId, courseId]
+    );
+    if (!exam) return NextResponse.json({ error: "Examination not found" }, { status: 404 });
+
+    const prevAttempts = await queryOne<{ cnt: string }>(
+      `SELECT COUNT(*)::text AS cnt FROM quiz_attempts WHERE user_id = $1 AND exam_id = $2`,
+      [user.id, examId]
+    );
+    const attemptNumber = parseInt(prevAttempts?.cnt || "0", 10) + 1;
+    if (attemptNumber > exam.max_attempts) {
+      return NextResponse.json(
+        { error: `Maximum attempts (${exam.max_attempts}) reached for this exam.` },
+        { status: 400 }
+      );
+    }
+
+    const qRes = await query<{
+      id: string;
+      correct_option_index: number;
+      explanation: string;
+    }>(`SELECT id, correct_option_index, explanation FROM questions WHERE exam_id = $1`, [
+      examId,
+    ]);
+
+    const total = qRes.rows.length;
+    let correctCount = 0;
+    const graded = qRes.rows.map((q) => {
+      const selected = Number(answers?.[q.id] ?? -1);
+      const isCorrect = selected === q.correct_option_index;
+      if (isCorrect) correctCount += 1;
+      return {
+        questionId: q.id,
+        selectedIndex: selected,
+        correctIndex: q.correct_option_index,
+        isCorrect,
+        explanation: q.explanation,
+      };
+    });
+
+    const scorePercent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
+    const passBar = Math.max(75, parseFloat(exam.pass_percentage || "75"));
+    const passed = scorePercent >= passBar;
+
+    const interruptions = Number(interruptionCount || 0);
+    const flagged = interruptions >= 3;
+    const integrityStatus =
+      verificationMethod === "alternative_proctor_code"
+        ? "alternative_verified"
+        : flagged
+        ? "flagged"
+        : "clean";
+
+    const attempt = await queryOne<{ id: string }>(
+      `INSERT INTO quiz_attempts (
+         user_id, exam_id, course_id, attempt_number, score_percent, correct_count,
+         total_questions, passed, answers, integrity_status, camera_consent
+       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11)
+       RETURNING id`,
+      [
+        user.id,
+        examId,
+        courseId,
+        attemptNumber,
+        scorePercent,
+        correctCount,
+        total,
+        passed,
+        JSON.stringify(graded),
+        integrityStatus,
+        Boolean(cameraConsent),
+      ]
+    );
+
+    if (exam.camera_required || cameraConsent || verificationMethod) {
+      await query(
+        `INSERT INTO camera_verifications (
+           user_id, exam_id, course_id, attempt_id, consent_given, verification_method,
+           snapshot_url, interruption_count, integrity_events, flagged, flag_reason, review_status
+         ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb, $10, $11, $12)`,
+        [
+          user.id,
+          examId,
+          courseId,
+          attempt!.id,
+          Boolean(cameraConsent),
+          verificationMethod === "alternative_proctor_code"
+            ? "alternative_proctor_code"
+            : "camera",
+          snapshotDataUrl ? String(snapshotDataUrl).slice(0, 120000) : null,
+          interruptions,
+          JSON.stringify(integrityEvents || []),
+          flagged,
+          flagged
+            ? `${interruptions} assessment focus/camera interruptions detected`
+            : null,
+          flagged ? "pending" : "cleared",
+        ]
+      );
+    }
+
+    if (passed) {
+      await query(
+        `UPDATE student_profiles SET skill_points = skill_points + 50, updated_at = NOW() WHERE user_id = $1`,
+        [user.id]
+      );
+    }
+
+    await createNotification({
+      userId: user.id,
+      title: passed ? `Exam Passed (${scorePercent}%)` : `Exam Result: ${scorePercent}%`,
+      message: passed
+        ? `You passed ${exam.title} with ${scorePercent}% (Required: ${passBar}%).`
+        : `You scored ${scorePercent}% on ${exam.title}. Minimum 75% is required; you can retake.`,
+      type: passed ? "success" : "warning",
+    });
+
+    await sendEmail({
+      to: user.email,
+      subject: `Skillora Exam Result: ${exam.title} — ${scorePercent}%`,
+      templateName: "exam_result",
+      html: `<p>Hi ${user.full_name}, you scored <strong>${scorePercent}%</strong> (${correctCount}/${total}) on <strong>${exam.title}</strong>. Status: <strong>${passed ? "PASSED" : "RETAKE REQUIRED (Min 75%)"}</strong>.</p>`,
+    });
+
+    // Check certificate eligibility automatically
+    let issuedCertificate = null;
+    const eligibility = await checkCourseCertificateEligibility(user.id, courseId);
+    if (eligibility.eligible) {
+      issuedCertificate = await issueCourseCertificate({
+        userId: user.id,
+        courseId,
+      });
+    }
+
+    return NextResponse.json({
+      attemptNumber,
+      scorePercent,
+      correctCount,
+      totalQuestions: total,
+      passBar,
+      passed,
+      flagged,
+      results: graded,
+      eligibility,
+      issuedCertificate,
+    });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("Exam submit error:", err);
+    return NextResponse.json({ error: "Exam evaluation failed" }, { status: 500 });
+  }
+}

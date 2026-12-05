@@ -1,0 +1,1103 @@
+"use client";
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import {
+  ArrowLeft,
+  Award,
+  BookOpen,
+  Camera,
+  CheckCircle2,
+  Clock,
+  Download,
+  FileText,
+  HelpCircle,
+  LogOut,
+  MessageSquare,
+  PlayCircle,
+  ShieldCheck,
+  Star,
+  Timer,
+} from "lucide-react";
+import { Badge, Card } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input, Textarea } from "@/components/ui/input";
+import { ErrorState, LoadingState } from "@/components/ui/states";
+import { useToast } from "@/components/ui/toast";
+
+interface LmsPayload {
+  course: {
+    id: string;
+    title: string;
+    slug: string;
+    description: string;
+    duration: string;
+    camera_verification_required: boolean;
+  };
+  enrollment: { status: string; progress_percent: string } | null;
+  modules: Array<{
+    id: string;
+    module_order: number;
+    title: string;
+    description: string;
+    introduction: string;
+    learning_objectives: string[];
+    estimated_minutes: number;
+  }>;
+  lessons: Array<{
+    id: string;
+    module_id: string;
+    lesson_order: number;
+    title: string;
+    lesson_type: string;
+    video_url: string | null;
+    text_content: string | null;
+    practical_example: string | null;
+    duration_minutes: number;
+    meeting_link: string | null;
+  }>;
+  lessonProgress: Array<{ lesson_id: string; completed: boolean }>;
+  materials: Array<{
+    id: string;
+    module_id: string;
+    title: string;
+    material_type: string;
+    file_url: string;
+  }>;
+  practiceQuestions: Array<{
+    quiz_id: string;
+    module_id: string;
+    title: string;
+    question_id: string;
+    difficulty: "easy" | "medium" | "hard";
+    question_text: string;
+    options: string[];
+  }>;
+  examinations: Array<{
+    id: string;
+    module_id: string | null;
+    title: string;
+    description: string;
+    is_final_exam: boolean;
+    duration_minutes: number;
+    pass_percentage: string;
+    max_attempts: number;
+    camera_required: boolean;
+    questions: Array<{
+      id: string;
+      difficulty: string;
+      question_text: string;
+      options: string[];
+    }>;
+  }>;
+  attempts: Array<{
+    id: string;
+    exam_id: string;
+    attempt_number: number;
+    score_percent: string;
+    passed: boolean;
+    submitted_at: string;
+  }>;
+  assignments: Array<{
+    id: string;
+    module_id: string | null;
+    title: string;
+    description: string;
+    due_date: string | null;
+    max_score: number;
+  }>;
+  submissions: Array<{
+    assignment_id: string;
+    status: string;
+    submission_text: string | null;
+    file_url: string | null;
+    score: number | null;
+    feedback: string | null;
+    remarks: string | null;
+  }>;
+  forumThreads: Array<{
+    id: string;
+    title: string;
+    content: string;
+    author_name: string;
+    author_role: string;
+    created_at: string;
+  }>;
+  forumReplies: Array<{
+    id: string;
+    thread_id: string;
+    content: string;
+    author_name: string;
+    author_role: string;
+    is_answer: boolean;
+  }>;
+  certificate: {
+    certificate_code: string;
+    status: string;
+    qr_verify_url: string;
+    pdf_url: string;
+  } | null;
+  eligibility: {
+    eligible: boolean;
+    reasons: string[];
+    details: {
+      lessonsCompleted: number;
+      totalLessons: number;
+      examsPassed: number;
+      totalExams: number;
+      assignmentsApproved: number;
+      totalAssignments: number;
+      cameraVerified: boolean;
+    };
+  };
+}
+
+export function CourseLmsClient({ slug }: { slug: string }) {
+  const router = useRouter();
+  const { toast } = useToast();
+  const [data, setData] = useState<LmsPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [activeModuleIdx, setActiveModuleIdx] = useState(0);
+  const [subTab, setSubTab] = useState<
+    "learn" | "practice" | "exam" | "assignments" | "forum" | "certificate"
+  >("learn");
+
+  // Practice Quiz state
+  const [practiceAnswers, setPracticeAnswers] = useState<Record<string, number>>({});
+  const [practiceResult, setPracticeResult] = useState<{
+    correctCount: number;
+    totalQuestions: number;
+    results: Array<{ questionId: string; isCorrect: boolean; explanation: string; correctIndex: number }>;
+  } | null>(null);
+
+  // Main Exam + Camera Proctoring state
+  const [examStarted, setExamStarted] = useState(false);
+  const [selectedExamId, setSelectedExamId] = useState<string | null>(null);
+  const [shuffledQuestions, setShuffledQuestions] = useState<
+    Array<{
+      id: string;
+      question_text: string;
+      shuffledOptions: Array<{ text: string; origIndex: number }>;
+    }>
+  >([]);
+  const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
+  const [secondsLeft, setSecondsLeft] = useState(0);
+  const [examOutcome, setExamOutcome] = useState<{
+    scorePercent: number;
+    passed: boolean;
+    passBar: number;
+    correctCount: number;
+    totalQuestions: number;
+  } | null>(null);
+
+  // Camera assessment state
+  const [cameraConsent, setCameraConsent] = useState(false);
+  const [verificationMethod, setVerificationMethod] = useState<"camera" | "alternative_proctor_code">("camera");
+  const [proctorCode, setProctorCode] = useState("");
+  const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [cameraActive, setCameraActive] = useState(false);
+  const [interruptions, setInterruptions] = useState(0);
+  const [integrityEvents, setIntegrityEvents] = useState<Array<{ time: string; event: string }>>([]);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const streamRef = useRef<MediaStream | null>(null);
+
+  // Assignment & Forum forms
+  const [assignText, setAssignText] = useState<Record<string, string>>({});
+  const [assignUrl, setAssignUrl] = useState<Record<string, string>>({});
+  const [forumTitle, setForumTitle] = useState("");
+  const [forumContent, setForumContent] = useState("");
+  const [replyContent, setReplyContent] = useState<Record<string, string>>({});
+  const [reviewForm, setReviewForm] = useState({ rating: 5, title: "", comment: "" });
+
+  const loadCourse = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetch(`/api/student/course/${encodeURIComponent(slug)}`);
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Unable to load course LMS");
+      setData(json);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Error");
+    } finally {
+      setLoading(false);
+    }
+  }, [slug]);
+
+  useEffect(() => {
+    loadCourse();
+    return () => {
+      streamRef.current?.getTracks().forEach((t) => t.stop());
+    };
+  }, [loadCourse]);
+
+  // Countdown & Focus Interruption Monitor while exam is active
+  useEffect(() => {
+    if (!examStarted) return;
+    const timer = setInterval(() => {
+      setSecondsLeft((s) => (s > 0 ? s - 1 : 0));
+    }, 1000);
+    const onBlur = () => {
+      setInterruptions((n) => n + 1);
+      setIntegrityEvents((ev) => [
+        ...ev,
+        { time: new Date().toISOString(), event: "Window focus lost during exam" },
+      ]);
+    };
+    window.addEventListener("blur", onBlur);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("blur", onBlur);
+    };
+  }, [examStarted]);
+
+  const startCameraPreview = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+      streamRef.current = stream;
+      if (videoRef.current) {
+        videoRef.current.srcObject = stream;
+      }
+      setCameraActive(true);
+      toast({ type: "success", title: "Camera Ready", description: "Preview active. Capture initial verification photo before starting." });
+    } catch {
+      toast({
+        type: "error",
+        title: "Camera Unavailable",
+        description: "You can switch to Alternative Proctor Code verification below.",
+      });
+    }
+  };
+
+  const captureSnapshot = () => {
+    if (!videoRef.current) return;
+    const canvas = document.createElement("canvas");
+    canvas.width = 320;
+    canvas.height = 240;
+    const ctx = canvas.getContext("2d");
+    if (ctx) {
+      ctx.drawImage(videoRef.current, 0, 0, canvas.width, canvas.height);
+      const url = canvas.toDataURL("image/jpeg", 0.7);
+      setSnapshotUrl(url);
+      toast({ type: "success", title: "Verification Snapshot Captured" });
+    }
+  };
+
+  const beginExam = (exam: LmsPayload["examinations"][0]) => {
+    if (exam.camera_required) {
+      if (!cameraConsent) {
+        toast({ type: "error", title: "Consent Required", description: "Please read the privacy notice and check consent first." });
+        return;
+      }
+      if (verificationMethod === "camera" && !snapshotUrl) {
+        toast({ type: "error", title: "Verification Snapshot Required", description: "Capture your initial verification photo or use Alternative Verification." });
+        return;
+      }
+      if (verificationMethod === "alternative_proctor_code" && proctorCode.trim().length < 4) {
+        toast({ type: "error", title: "Enter Proctor Code", description: "Enter your institutional proctor verification code (min 4 chars)." });
+        return;
+      }
+    }
+
+    const qCopy = [...(exam.questions || [])].sort(() => Math.random() - 0.5);
+    const prepared = qCopy.map((q) => ({
+      id: q.id,
+      question_text: q.question_text,
+      shuffledOptions: q.options
+        .map((text, origIndex) => ({ text, origIndex }))
+        .sort(() => Math.random() - 0.5),
+    }));
+
+    setSelectedExamId(exam.id);
+    setShuffledQuestions(prepared);
+    setExamAnswers({});
+    setExamOutcome(null);
+    setInterruptions(0);
+    setIntegrityEvents([]);
+    setSecondsLeft(exam.duration_minutes * 60);
+    setExamStarted(true);
+  };
+
+  const submitExam = async () => {
+    if (!data || !selectedExamId) return;
+    const res = await fetch("/api/student/exams/submit", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        examId: selectedExamId,
+        courseId: data.course.id,
+        answers: examAnswers,
+        cameraConsent,
+        verificationMethod,
+        snapshotDataUrl: snapshotUrl,
+        interruptionCount: interruptions,
+        integrityEvents,
+      }),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      toast({ type: "error", title: "Exam Error", description: json.error });
+      return;
+    }
+    setExamStarted(false);
+    streamRef.current?.getTracks().forEach((t) => t.stop());
+    setCameraActive(false);
+    setExamOutcome(json);
+    toast({
+      type: json.passed ? "success" : "error",
+      title: json.passed ? `Passed (${json.scorePercent}%)` : `Score: ${json.scorePercent}% (Need 75%)`,
+      description: json.issuedCertificate
+        ? `Certificate ${json.issuedCertificate.certificate_code} issued!`
+        : undefined,
+    });
+    await loadCourse();
+  };
+
+  if (loading) return <LoadingState label="Loading Course LMS..." />;
+  if (error) return <div className="p-8 max-w-3xl mx-auto"><ErrorState message={error} onRetry={loadCourse} /></div>;
+  if (!data) return null;
+
+  const activeMod = data.modules[activeModuleIdx];
+  const modLessons = data.lessons.filter((l) => l.module_id === activeMod?.id);
+  const modMaterials = data.materials.filter((m) => m.module_id === activeMod?.id);
+  const modPractice = data.practiceQuestions.filter((p) => p.module_id === activeMod?.id);
+  const modExams = data.examinations.filter(
+    (e) => e.module_id === activeMod?.id || (e.is_final_exam && activeModuleIdx === data.modules.length - 1)
+  );
+  const completedLessonIds = new Set(
+    data.lessonProgress.filter((p) => p.completed).map((p) => p.lesson_id)
+  );
+
+  return (
+    <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+      {/* Top Bar */}
+      <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 h-16 flex items-center justify-between">
+        <div className="flex items-center gap-3 min-w-0">
+          <Link href="/student">
+            <Button variant="ghost" size="sm">
+              <ArrowLeft className="h-4 w-4" /> Portal
+            </Button>
+          </Link>
+          <div className="truncate">
+            <h1 className="font-bold text-sm sm:text-base truncate">{data.course.title}</h1>
+            <p className="text-[11px] text-slate-500">
+              Progress: {Math.round(Number(data.enrollment?.progress_percent || 0))}%
+            </p>
+          </div>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="cyan">75% Exam Mastery Bar</Badge>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={async () => {
+              await fetch("/api/auth/logout", { method: "POST" });
+              router.push("/login");
+              router.refresh();
+            }}
+          >
+            <LogOut className="h-3.5 w-3.5" /> Logout
+          </Button>
+        </div>
+      </header>
+
+      <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
+        {/* Module Sidebar */}
+        <aside className="lg:col-span-3 space-y-2">
+          <Card className="p-4 space-y-2">
+            <p className="text-xs font-bold uppercase text-slate-500 px-2">Course Modules</p>
+            {data.modules.map((m, idx) => (
+              <button
+                key={m.id}
+                onClick={() => {
+                  setActiveModuleIdx(idx);
+                  setPracticeResult(null);
+                  setExamOutcome(null);
+                }}
+                className={`w-full text-left rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center gap-2.5 cursor-pointer ${
+                  idx === activeModuleIdx
+                    ? "bg-violet-600 text-white"
+                    : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                }`}
+              >
+                <span className="h-6 w-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                  {m.module_order}
+                </span>
+                <span className="truncate">{m.title}</span>
+              </button>
+            ))}
+          </Card>
+
+          <Card className="p-4 space-y-2 text-xs">
+            <p className="font-bold">Completion Checklist</p>
+            <p>Lessons: {data.eligibility.details.lessonsCompleted}/{data.eligibility.details.totalLessons}</p>
+            <p>Exams (&ge;75%): {data.eligibility.details.examsPassed}/{data.eligibility.details.totalExams}</p>
+            <p>Assignments: {data.eligibility.details.assignmentsApproved}/{data.eligibility.details.totalAssignments}</p>
+          </Card>
+        </aside>
+
+        {/* Main Workspace */}
+        <main className="lg:col-span-9 space-y-5">
+          {/* Sub-navigation Tabs */}
+          <div className="flex flex-wrap gap-2">
+            {[
+              { id: "learn", label: "Lectures & Materials", icon: <PlayCircle className="h-4 w-4" /> },
+              { id: "practice", label: "Practice Quiz (3 Qs)", icon: <HelpCircle className="h-4 w-4" /> },
+              { id: "exam", label: "Main Module Exam (75%)", icon: <Timer className="h-4 w-4" /> },
+              { id: "assignments", label: "Assignments", icon: <FileText className="h-4 w-4" /> },
+              { id: "forum", label: "Forum & Review", icon: <MessageSquare className="h-4 w-4" /> },
+              { id: "certificate", label: "Certificate", icon: <Award className="h-4 w-4" /> },
+            ].map((t) => (
+              <button
+                key={t.id}
+                onClick={() => setSubTab(t.id as typeof subTab)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold cursor-pointer ${
+                  subTab === t.id
+                    ? "bg-slate-900 text-white dark:bg-cyan-500 dark:text-slate-950"
+                    : "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800"
+                }`}
+              >
+                {t.icon}
+                {t.label}
+              </button>
+            ))}
+          </div>
+
+          {/* 1. LECTURES & MATERIALS */}
+          {subTab === "learn" && activeMod && (
+            <div className="space-y-5">
+              <Card className="p-6 space-y-3">
+                <Badge variant="purple">Module {activeMod.module_order}</Badge>
+                <h2 className="text-2xl font-extrabold">{activeMod.title}</h2>
+                <p className="text-sm text-slate-600 dark:text-slate-400">
+                  {activeMod.introduction || activeMod.description}
+                </p>
+                {activeMod.learning_objectives?.length > 0 && (
+                  <div className="pt-2">
+                    <p className="text-xs font-bold uppercase text-slate-400 mb-1.5">
+                      Learning Objectives
+                    </p>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
+                      {activeMod.learning_objectives.map((o) => (
+                        <li key={o} className="flex items-center gap-1.5">
+                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+                          <span>{o}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                )}
+              </Card>
+
+              {modLessons.map((lesson) => {
+                const done = completedLessonIds.has(lesson.id);
+                return (
+                  <Card key={lesson.id} className="p-6 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <Badge variant="cyan">{lesson.lesson_type.toUpperCase()}</Badge>
+                        <h3 className="text-lg font-bold mt-1">{lesson.title}</h3>
+                      </div>
+                      <Button
+                        size="sm"
+                        variant={done ? "outline" : "primary"}
+                        onClick={async () => {
+                          await fetch("/api/student/lessons/complete", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              lessonId: lesson.id,
+                              courseId: data.course.id,
+                              completed: !done,
+                            }),
+                          });
+                          toast({ type: "success", title: done ? "Marked Incomplete" : "Lesson Completed (+15 pts)" });
+                          await loadCourse();
+                        }}
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {done ? "Completed" : "Mark Complete"}
+                      </Button>
+                    </div>
+
+                    {lesson.video_url && (
+                      <video
+                        controls
+                        src={lesson.video_url}
+                        className="w-full rounded-xl bg-black max-h-72"
+                      />
+                    )}
+                    {lesson.text_content && (
+                      <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
+                        {lesson.text_content}
+                      </p>
+                    )}
+                    {lesson.practical_example && (
+                      <pre className="rounded-xl bg-slate-900 text-cyan-300 p-4 text-xs overflow-x-auto font-mono">
+                        {lesson.practical_example}
+                      </pre>
+                    )}
+                  </Card>
+                );
+              })}
+
+              {modMaterials.length > 0 && (
+                <Card className="p-6 space-y-3">
+                  <h3 className="font-bold flex items-center gap-2">
+                    <BookOpen className="h-4 w-4 text-violet-600" />
+                    PDF Notes & Study Materials
+                  </h3>
+                  {modMaterials.map((mat) => (
+                    <a
+                      key={mat.id}
+                      href={mat.file_url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-sm hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    >
+                      <span className="font-medium">{mat.title}</span>
+                      <Download className="h-4 w-4 text-cyan-500" />
+                    </a>
+                  ))}
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* 2. PRACTICE QUIZ (3 Qs: Easy, Medium, Hard) */}
+          {subTab === "practice" && (
+            <Card className="p-6 space-y-5">
+              <div>
+                <Badge variant="cyan">Ungraded Self-Check</Badge>
+                <h2 className="text-xl font-extrabold mt-1">
+                  {activeMod?.title} Practice Quiz (Easy • Medium • Hard)
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Practice quizzes provide instant explanations and do not affect your final grade.
+                </p>
+              </div>
+              {modPractice.length === 0 ? (
+                <p className="text-sm text-slate-500">No practice questions configured for this module.</p>
+              ) : (
+                <div className="space-y-4">
+                  {modPractice.map((q, idx) => {
+                    const feedback = practiceResult?.results.find(
+                      (r) => r.questionId === q.question_id
+                    );
+                    return (
+                      <div
+                        key={q.question_id}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="font-bold text-sm">
+                            Q{idx + 1}. {q.question_text}
+                          </span>
+                          <Badge
+                            variant={
+                              q.difficulty === "easy"
+                                ? "success"
+                                : q.difficulty === "medium"
+                                ? "warning"
+                                : "danger"
+                            }
+                          >
+                            {q.difficulty.toUpperCase()}
+                          </Badge>
+                        </div>
+                        <div className="space-y-2">
+                          {q.options.map((opt, oIdx) => (
+                            <label
+                              key={opt}
+                              className="flex items-center gap-2.5 text-sm cursor-pointer"
+                            >
+                              <input
+                                type="radio"
+                                name={`pq-${q.question_id}`}
+                                checked={practiceAnswers[q.question_id] === oIdx}
+                                onChange={() =>
+                                  setPracticeAnswers({
+                                    ...practiceAnswers,
+                                    [q.question_id]: oIdx,
+                                  })
+                                }
+                              />
+                              <span>{opt}</span>
+                            </label>
+                          ))}
+                        </div>
+                        {feedback && (
+                          <div
+                            className={`rounded-lg p-3 text-xs ${
+                              feedback.isCorrect
+                                ? "bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-200"
+                                : "bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200"
+                            }`}
+                          >
+                            <p className="font-bold">
+                              {feedback.isCorrect ? "Correct!" : "Incorrect."}
+                            </p>
+                            <p className="mt-1">{feedback.explanation}</p>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                  <Button
+                    onClick={async () => {
+                      const quizId = modPractice[0]?.quiz_id;
+                      const res = await fetch("/api/student/quizzes/practice", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          practiceQuizId: quizId,
+                          answers: practiceAnswers,
+                        }),
+                      });
+                      const json = await res.json();
+                      setPracticeResult(json);
+                    }}
+                  >
+                    Check Answers & View Explanations
+                  </Button>
+                </div>
+              )}
+            </Card>
+          )}
+
+          {/* 3. MAIN MODULE EXAM & CAMERA VERIFICATION */}
+          {subTab === "exam" && (
+            <div className="space-y-5">
+              {!examStarted ? (
+                <>
+                  {examOutcome && (
+                    <Card className="p-6 border-cyan-400 space-y-2">
+                      <Badge variant={examOutcome.passed ? "success" : "danger"}>
+                        {examOutcome.passed ? "EXAM PASSED" : "BELOW 75% PASS BAR"}
+                      </Badge>
+                      <h3 className="text-xl font-extrabold">
+                        Score: {examOutcome.scorePercent}% ({examOutcome.correctCount}/{examOutcome.totalQuestions})
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        Mandatory Passing Score: {examOutcome.passBar}%.{" "}
+                        {examOutcome.passed
+                          ? "Great job! Your score is recorded."
+                          : "Please review the module and retake the exam."}
+                      </p>
+                    </Card>
+                  )}
+
+                  {modExams.map((ex) => {
+                    const myAttempts = data.attempts.filter((a) => a.exam_id === ex.id);
+                    const passed = myAttempts.some((a) => a.passed);
+                    return (
+                      <Card key={ex.id} className="p-6 space-y-4">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <Badge variant={ex.camera_required ? "purple" : "cyan"}>
+                              {ex.camera_required ? "Camera-Verified Final Exam" : "Evaluated Module Exam"}
+                            </Badge>
+                            <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
+                            <p className="text-xs text-slate-500 mt-1">
+                              {ex.questions.length} randomized questions • {ex.duration_minutes} min timer •{" "}
+                              <strong>75% required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
+                            </p>
+                          </div>
+                          {passed && <Badge variant="success">PASSED</Badge>}
+                        </div>
+
+                        {ex.camera_required && (
+                          <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/30 p-4 space-y-3 text-xs">
+                            <p className="font-bold flex items-center gap-1.5 text-sm">
+                              <Camera className="h-4 w-4 text-violet-600" />
+                              Consent-Based Camera Identity Verification
+                            </p>
+                            <p className="text-slate-600 dark:text-slate-300">
+                              <strong>Privacy & Data Retention:</strong> Skillora never secretly records students or stores continuous video. Only one initial verification image (if Camera Mode is chosen) and focus interruption timestamps are stored for optional Admin review. Camera verification is never used as automatic proof of cheating.
+                            </p>
+                            <div className="flex flex-wrap gap-3">
+                              <label className="flex items-center gap-1.5 font-semibold">
+                                <input
+                                  type="radio"
+                                  checked={verificationMethod === "camera"}
+                                  onChange={() => setVerificationMethod("camera")}
+                                />
+                                Camera Verification
+                              </label>
+                              <label className="flex items-center gap-1.5 font-semibold">
+                                <input
+                                  type="radio"
+                                  checked={verificationMethod === "alternative_proctor_code"}
+                                  onChange={() => setVerificationMethod("alternative_proctor_code")}
+                                />
+                                Alternative Method (Proctor / Mentor Code)
+                              </label>
+                            </div>
+
+                            {verificationMethod === "camera" ? (
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap gap-2">
+                                  <Button type="button" size="sm" variant="outline" onClick={startCameraPreview}>
+                                    Enable Camera Preview
+                                  </Button>
+                                  {cameraActive && (
+                                    <Button type="button" size="sm" variant="cyan" onClick={captureSnapshot}>
+                                      Capture Verification Photo
+                                    </Button>
+                                  )}
+                                </div>
+                                <div className="flex gap-3 items-center">
+                                  <video
+                                    ref={videoRef}
+                                    autoPlay
+                                    muted
+                                    playsInline
+                                    className={`h-28 w-40 rounded-xl bg-black object-cover ${cameraActive ? "block" : "hidden"}`}
+                                  />
+                                  {snapshotUrl && (
+                                    <img
+                                      src={snapshotUrl}
+                                      alt="Initial verification snapshot"
+                                      className="h-28 w-40 rounded-xl object-cover border-2 border-emerald-500"
+                                    />
+                                  )}
+                                </div>
+                              </div>
+                            ) : (
+                              <Input
+                                placeholder="Enter Proctor Verification Code (e.g. PROCTOR-2026)"
+                                value={proctorCode}
+                                onChange={(e) => setProctorCode(e.target.value)}
+                              />
+                            )}
+
+                            <label className="flex items-center gap-2 font-semibold">
+                              <input
+                                type="checkbox"
+                                checked={cameraConsent}
+                                onChange={(e) => setCameraConsent(e.target.checked)}
+                              />
+                              I explicitly consent to this assessment verification process and privacy policy.
+                            </label>
+                          </div>
+                        )}
+
+                        <Button onClick={() => beginExam(ex)}>
+                          {myAttempts.length > 0 ? "Start Retake Examination" : "Start Main Examination"}
+                        </Button>
+
+                        {myAttempts.length > 0 && (
+                          <div className="pt-2 space-y-1 text-xs">
+                            <p className="font-bold text-slate-500">Attempt History</p>
+                            {myAttempts.map((a) => (
+                              <div key={a.id} className="flex justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5">
+                                <span>Attempt #{a.attempt_number}</span>
+                                <span className="font-bold">
+                                  {a.score_percent}% — {a.passed ? "PASSED" : "FAILED"}
+                                </span>
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </Card>
+                    );
+                  })}
+                </>
+              ) : (
+                <Card className="p-6 space-y-5">
+                  <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
+                    <div>
+                      <Badge variant="purple">Live Evaluated Exam</Badge>
+                      <h3 className="text-lg font-bold mt-1">Randomized Examination</h3>
+                    </div>
+                    <div className="flex items-center gap-4 text-sm font-mono font-bold">
+                      <span className="text-xs text-slate-500">Interruptions: {interruptions}</span>
+                      <span className="inline-flex items-center gap-1 text-cyan-600 dark:text-cyan-400">
+                        <Clock className="h-4 w-4" />
+                        {Math.floor(secondsLeft / 60)}:{String(secondsLeft % 60).padStart(2, "0")}
+                      </span>
+                    </div>
+                  </div>
+
+                  {shuffledQuestions.map((q, idx) => (
+                    <div key={q.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
+                      <p className="font-bold text-sm">
+                        {idx + 1}. {q.question_text}
+                      </p>
+                      {q.shuffledOptions.map((opt) => (
+                        <label key={opt.origIndex} className="flex items-center gap-2 text-sm cursor-pointer">
+                          <input
+                            type="radio"
+                            name={`ex-${q.id}`}
+                            checked={examAnswers[q.id] === opt.origIndex}
+                            onChange={() => setExamAnswers({ ...examAnswers, [q.id]: opt.origIndex })}
+                          />
+                          <span>{opt.text}</span>
+                        </label>
+                      ))}
+                    </div>
+                  ))}
+
+                  <Button size="lg" onClick={submitExam}>
+                    Submit Examination for Grading
+                  </Button>
+                </Card>
+              )}
+            </div>
+          )}
+
+          {/* 4. ASSIGNMENTS */}
+          {subTab === "assignments" && (
+            <div className="space-y-4">
+              {data.assignments.map((a) => {
+                const sub = data.submissions.find((s) => s.assignment_id === a.id);
+                return (
+                  <Card key={a.id} className="p-6 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h3 className="font-bold text-lg">{a.title}</h3>
+                      <Badge
+                        variant={
+                          sub?.status === "approved"
+                            ? "success"
+                            : sub?.status === "rejected" || sub?.status === "resubmission_required"
+                            ? "danger"
+                            : "warning"
+                        }
+                      >
+                        {(sub?.status || "pending").replace("_", " ").toUpperCase()}
+                      </Badge>
+                    </div>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">{a.description}</p>
+                    {sub?.feedback && (
+                      <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 text-xs">
+                        <strong>Mentor Feedback:</strong> {sub.feedback} {sub.score !== null ? `(Score: ${sub.score}/${a.max_score})` : ""}
+                      </div>
+                    )}
+                    <Textarea
+                      placeholder="Write your solution summary or approach..."
+                      value={assignText[a.id] ?? sub?.submission_text ?? ""}
+                      onChange={(e) => setAssignText({ ...assignText, [a.id]: e.target.value })}
+                    />
+                    <Input
+                      placeholder="GitHub / PDF / Document URL"
+                      value={assignUrl[a.id] ?? sub?.file_url ?? ""}
+                      onChange={(e) => setAssignUrl({ ...assignUrl, [a.id]: e.target.value })}
+                    />
+                    <Button
+                      size="sm"
+                      onClick={async () => {
+                        await fetch("/api/student/actions", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "submit_assignment",
+                            assignmentId: a.id,
+                            courseId: data.course.id,
+                            submissionText: assignText[a.id] ?? sub?.submission_text ?? "",
+                            fileUrl: assignUrl[a.id] ?? sub?.file_url ?? "",
+                          }),
+                        });
+                        toast({ type: "success", title: "Assignment Submitted" });
+                        await loadCourse();
+                      }}
+                    >
+                      {sub ? "Resubmit Assignment" : "Submit Assignment"}
+                    </Button>
+                  </Card>
+                );
+              })}
+            </div>
+          )}
+
+          {/* 5. FORUM & COURSE REVIEW */}
+          {subTab === "forum" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-3">
+                <h3 className="font-bold text-lg">Ask a Course Question</h3>
+                <Input
+                  placeholder="Question title"
+                  value={forumTitle}
+                  onChange={(e) => setForumTitle(e.target.value)}
+                />
+                <Textarea
+                  placeholder="Describe your doubt..."
+                  value={forumContent}
+                  onChange={(e) => setForumContent(e.target.value)}
+                />
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    await fetch("/api/student/actions", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "create_forum_thread",
+                        courseId: data.course.id,
+                        title: forumTitle,
+                        content: forumContent,
+                      }),
+                    });
+                    setForumTitle("");
+                    setForumContent("");
+                    toast({ type: "success", title: "Posted to Forum" });
+                    await loadCourse();
+                  }}
+                >
+                  Post Question
+                </Button>
+              </Card>
+
+              {data.forumThreads.map((th) => {
+                const replies = data.forumReplies.filter((r) => r.thread_id === th.id);
+                return (
+                  <Card key={th.id} className="p-5 space-y-3">
+                    <div className="flex items-center justify-between">
+                      <h4 className="font-bold">{th.title}</h4>
+                      <Badge>{th.author_role}</Badge>
+                    </div>
+                    <p className="text-sm text-slate-600 dark:text-slate-400">{th.content}</p>
+                    <div className="space-y-2 pl-4 border-l-2 border-violet-300 dark:border-violet-800">
+                      {replies.map((r) => (
+                        <div key={r.id} className="text-xs">
+                          <strong>{r.author_name} ({r.author_role}):</strong> {r.content}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Write a reply..."
+                        value={replyContent[th.id] || ""}
+                        onChange={(e) => setReplyContent({ ...replyContent, [th.id]: e.target.value })}
+                      />
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          await fetch("/api/student/actions", {
+                            method: "POST",
+                            headers: { "Content-Type": "application/json" },
+                            body: JSON.stringify({
+                              action: "reply_forum",
+                              threadId: th.id,
+                              content: replyContent[th.id],
+                            }),
+                          });
+                          setReplyContent({ ...replyContent, [th.id]: "" });
+                          await loadCourse();
+                        }}
+                      >
+                        Reply
+                      </Button>
+                    </div>
+                  </Card>
+                );
+              })}
+
+              <Card className="p-6 space-y-3">
+                <h3 className="font-bold text-lg flex items-center gap-2">
+                  <Star className="h-5 w-5 text-amber-400" />
+                  Rate & Review This Course
+                </h3>
+                <Input
+                  placeholder="Review headline"
+                  value={reviewForm.title}
+                  onChange={(e) => setReviewForm({ ...reviewForm, title: e.target.value })}
+                />
+                <Textarea
+                  placeholder="Share your learning experience..."
+                  value={reviewForm.comment}
+                  onChange={(e) => setReviewForm({ ...reviewForm, comment: e.target.value })}
+                />
+                <Button
+                  size="sm"
+                  onClick={async () => {
+                    await fetch("/api/student/actions", {
+                      method: "POST",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "submit_review",
+                        courseId: data.course.id,
+                        ...reviewForm,
+                      }),
+                    });
+                    toast({ type: "success", title: "Review Submitted" });
+                  }}
+                >
+                  Submit Course Review
+                </Button>
+              </Card>
+            </div>
+          )}
+
+          {/* 6. CERTIFICATE ELIGIBILITY & PDF */}
+          {subTab === "certificate" && (
+            <Card className="p-6 space-y-5">
+              <div className="flex items-center gap-3">
+                <ShieldCheck className="h-8 w-8 text-cyan-500" />
+                <div>
+                  <h2 className="text-xl font-extrabold">Digital Certificate & QR Verification</h2>
+                  <p className="text-xs text-slate-500">
+                    Automatically generated as PDF with QR verification and emailed to your Gmail once all requirements pass.
+                  </p>
+                </div>
+              </div>
+
+              {data.certificate ? (
+                <div className="rounded-2xl border border-emerald-300 dark:border-emerald-800 bg-emerald-50/50 dark:bg-emerald-950/30 p-5 space-y-3">
+                  <Badge variant="success">{data.certificate.status.toUpperCase()}</Badge>
+                  <p className="font-mono font-bold text-lg">{data.certificate.certificate_code}</p>
+                  <div className="flex flex-wrap gap-3">
+                    <a href={`/api/certificates/${data.certificate.certificate_code}/pdf`}>
+                      <Button variant="primary">
+                        <Download className="h-4 w-4" /> Download Verified PDF
+                      </Button>
+                    </a>
+                    <a href={`/verify/${data.certificate.certificate_code}`} target="_blank" rel="noreferrer">
+                      <Button variant="outline">Open Public QR Verification Page</Button>
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <p className="text-sm font-semibold">
+                    {data.eligibility.eligible
+                      ? "All requirements met! Click below to generate your PDF certificate."
+                      : "Complete the remaining items below to unlock your certificate:"}
+                  </p>
+                  {data.eligibility.reasons.map((r) => (
+                    <div key={r} className="rounded-xl bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200">
+                      • {r}
+                    </div>
+                  ))}
+                  {data.eligibility.eligible && (
+                    <Button
+                      onClick={async () => {
+                        const res = await fetch("/api/student/actions", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({
+                            action: "claim_certificate",
+                            courseId: data.course.id,
+                          }),
+                        });
+                        const json = await res.json();
+                        if (res.ok) {
+                          toast({ type: "success", title: "Certificate Issued!", description: json.certificate.certificate_code });
+                          await loadCourse();
+                        }
+                      }}
+                    >
+                      Generate & Email My Certificate
+                    </Button>
+                  )}
+                </div>
+              )}
+            </Card>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}

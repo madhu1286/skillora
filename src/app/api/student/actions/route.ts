@@ -1,0 +1,221 @@
+import { NextRequest, NextResponse } from "next/server";
+import { query, queryOne } from "@/lib/db";
+import { AuthError, requireRole } from "@/lib/auth/session";
+import { createNotification, sendEmail } from "@/lib/notifications";
+import {
+  checkCourseCertificateEligibility,
+  issueCourseCertificate,
+} from "@/lib/certificates/generator";
+
+export async function POST(req: NextRequest) {
+  try {
+    const user = await requireRole(["student", "admin"]);
+    const body = await req.json();
+    const { action } = body;
+
+    if (action === "submit_assignment") {
+      const { assignmentId, courseId, submissionText, fileUrl } = body;
+      await query(
+        `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, file_url, status, submitted_at)
+         VALUES ($1, $2, $3, $4, $5, 'submitted', NOW())
+         ON CONFLICT (assignment_id, student_id)
+         DO UPDATE SET submission_text = EXCLUDED.submission_text,
+                       file_url = COALESCE(EXCLUDED.file_url, assignment_submissions.file_url),
+                       status = 'submitted',
+                       submitted_at = NOW()`,
+        [assignmentId, user.id, courseId, submissionText, fileUrl || null]
+      );
+
+      // Notify mentor if assigned
+      const enr = await queryOne<{ mentor_user_id: string | null }>(
+        `SELECT m.user_id AS mentor_user_id
+         FROM enrollments e
+         LEFT JOIN mentors m ON m.id = e.assigned_mentor_id
+         WHERE e.user_id = $1 AND e.course_id = $2`,
+        [user.id, courseId]
+      );
+      if (enr?.mentor_user_id) {
+        await createNotification({
+          userId: enr.mentor_user_id,
+          title: "Assignment Submitted",
+          message: `${user.full_name} submitted an assignment for review.`,
+          type: "info",
+          linkUrl: "/faculty",
+        });
+      }
+
+      return NextResponse.json({ message: "Assignment submitted for review!" });
+    }
+
+    if (action === "claim_certificate") {
+      const { courseId } = body;
+      const eligibility = await checkCourseCertificateEligibility(user.id, courseId);
+      if (!eligibility.eligible) {
+        return NextResponse.json(
+          { error: "Not yet eligible", reasons: eligibility.reasons, eligibility },
+          { status: 400 }
+        );
+      }
+      const cert = await issueCourseCertificate({ userId: user.id, courseId });
+      return NextResponse.json({ certificate: cert, message: "Certificate generated!" });
+    }
+
+    if (action === "apply_internship") {
+      const { internshipId, motivation, portfolioUrl, skills } = body;
+      await query(
+        `INSERT INTO internship_applications (internship_id, student_id, motivation, portfolio_url, skills, status)
+         VALUES ($1, $2, $3, $4, $5::jsonb, 'applied')
+         ON CONFLICT (internship_id, student_id)
+         DO UPDATE SET motivation = EXCLUDED.motivation, portfolio_url = EXCLUDED.portfolio_url`,
+        [internshipId, user.id, motivation, portfolioUrl || null, JSON.stringify(skills || [])]
+      );
+      await createNotification({
+        userId: user.id,
+        title: "Internship Application Submitted",
+        message: "Your internship application has been received and is under review.",
+        type: "success",
+      });
+      return NextResponse.json({ message: "Application submitted!" });
+    }
+
+    if (action === "submit_internship_project") {
+      const { internshipId, projectUrl, projectNotes } = body;
+      await query(
+        `UPDATE internship_enrollments
+         SET project_submission_url = $1, project_notes = $2, status = 'submitted', progress_percent = 90
+         WHERE internship_id = $3 AND student_id = $4`,
+        [projectUrl, projectNotes, internshipId, user.id]
+      );
+      return NextResponse.json({ message: "Internship project submitted!" });
+    }
+
+    if (action === "register_workshop") {
+      const { workshopId } = body;
+      const ws = await queryOne<{ title: string; workshop_date: string }>(
+        `SELECT title, workshop_date::text FROM workshops WHERE id = $1`,
+        [workshopId]
+      );
+      if (!ws) return NextResponse.json({ error: "Workshop not found" }, { status: 404 });
+
+      await query(
+        `INSERT INTO workshop_registrations (workshop_id, user_id, attendance_status)
+         VALUES ($1, $2, 'registered') ON CONFLICT DO NOTHING`,
+        [workshopId, user.id]
+      );
+      await sendEmail({
+        to: user.email,
+        subject: `Workshop Registered: ${ws.title}`,
+        templateName: "workshop_registration",
+        html: `<p>Hi ${user.full_name}, your seat for <strong>${ws.title}</strong> is confirmed!</p>`,
+      });
+      return NextResponse.json({ message: "Registered for workshop!" });
+    }
+
+    if (action === "book_mentor_meeting") {
+      const { mentorId, courseId, scheduledAt, topic } = body;
+      await query(
+        `INSERT INTO mentor_meetings (mentor_id, student_id, course_id, scheduled_at, topic, meeting_link, status)
+         VALUES ($1, $2, $3, $4, $5, 'https://meet.skillora.edu/session-room', 'requested')`,
+        [mentorId, user.id, courseId || null, scheduledAt, topic]
+      );
+      return NextResponse.json({ message: "Mentor meeting requested!" });
+    }
+
+    if (action === "toggle_wishlist") {
+      const { courseId } = body;
+      const exists = await queryOne<{ id: string }>(
+        `SELECT id FROM wishlists WHERE user_id = $1 AND course_id = $2`,
+        [user.id, courseId]
+      );
+      if (exists) {
+        await query(`DELETE FROM wishlists WHERE id = $1`, [exists.id]);
+        return NextResponse.json({ wished: false });
+      }
+      await query(`INSERT INTO wishlists (user_id, course_id) VALUES ($1, $2)`, [
+        user.id,
+        courseId,
+      ]);
+      return NextResponse.json({ wished: true });
+    }
+
+    if (action === "submit_review") {
+      const { courseId, rating, title, comment } = body;
+      await query(
+        `INSERT INTO reviews (user_id, course_id, rating, title, comment, status)
+         VALUES ($1, $2, $3, $4, $5, 'approved')
+         ON CONFLICT (user_id, course_id)
+         DO UPDATE SET rating = $3, title = $4, comment = $5`,
+        [user.id, courseId, Number(rating || 5), title, comment]
+      );
+      return NextResponse.json({ message: "Review published!" });
+    }
+
+    if (action === "create_forum_thread") {
+      const { courseId, title, content } = body;
+      await query(
+        `INSERT INTO forum_threads (course_id, author_id, title, content) VALUES ($1, $2, $3, $4)`,
+        [courseId, user.id, title, content]
+      );
+      return NextResponse.json({ message: "Question posted to course forum!" });
+    }
+
+    if (action === "reply_forum") {
+      const { threadId, content } = body;
+      await query(
+        `INSERT INTO forum_replies (thread_id, author_id, content) VALUES ($1, $2, $3)`,
+        [threadId, user.id, content]
+      );
+      return NextResponse.json({ message: "Reply posted!" });
+    }
+
+    if (action === "create_ticket") {
+      const { subject, category, priority, description } = body;
+      await query(
+        `INSERT INTO support_tickets (user_id, subject, category, priority, description)
+         VALUES ($1, $2, $3, $4, $5)`,
+        [user.id, subject, category || "general", priority || "medium", description]
+      );
+      return NextResponse.json({ message: "Support ticket submitted!" });
+    }
+
+    if (action === "update_portfolio") {
+      const { headline, summary, skills, projects, isPublic, showCertificates, showInternships } = body;
+      await query(
+        `UPDATE student_portfolios
+         SET headline = COALESCE($1, headline),
+             summary = COALESCE($2, summary),
+             skills = COALESCE($3::jsonb, skills),
+             projects = COALESCE($4::jsonb, projects),
+             is_public = COALESCE($5, is_public),
+             show_certificates = COALESCE($6, show_certificates),
+             show_internships = COALESCE($7, show_internships),
+             updated_at = NOW()
+         WHERE user_id = $8`,
+        [
+          headline ?? null,
+          summary ?? null,
+          skills ? JSON.stringify(skills) : null,
+          projects ? JSON.stringify(projects) : null,
+          isPublic ?? null,
+          showCertificates ?? null,
+          showInternships ?? null,
+          user.id,
+        ]
+      );
+      return NextResponse.json({ message: "Portfolio updated!" });
+    }
+
+    if (action === "mark_notifications_read") {
+      await query(`UPDATE notifications SET is_read = TRUE WHERE user_id = $1`, [user.id]);
+      return NextResponse.json({ message: "All notifications marked read" });
+    }
+
+    return NextResponse.json({ error: "Unknown student action" }, { status: 400 });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("Student action error:", err);
+    return NextResponse.json({ error: "Student action failed" }, { status: 500 });
+  }
+}

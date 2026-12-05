@@ -1,0 +1,469 @@
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import PDFDocument from "pdfkit";
+import QRCode from "qrcode";
+import { query, queryOne } from "@/lib/db";
+import { getSupabaseAdminClient } from "@/lib/supabase";
+import { getAppUrl } from "@/lib/utils";
+import { createNotification, sendEmail } from "@/lib/notifications";
+
+const CERT_STORAGE_DIR =
+  process.env.VERCEL === "1"
+    ? path.join(os.tmpdir(), "skillora-certificates")
+    : path.join(process.cwd(), "storage", "certificates");
+
+export async function generateNextCertificateCode(): Promise<string> {
+  const year = new Date().getFullYear();
+  const res = await queryOne<{ cnt: string }>(
+    `SELECT COUNT(*)::text AS cnt FROM certificates`
+  );
+  const seq = (parseInt(res?.cnt || "0", 10) + 1).toString().padStart(5, "0");
+  return `SKL-${year}-${seq}`;
+}
+
+export async function renderCertificatePdfBuffer(params: {
+  certificateCode: string;
+  recipientName: string;
+  programTitle: string;
+  durationText: string;
+  completionDate: string;
+  issueDate: string;
+  verifyUrl: string;
+}): Promise<Buffer> {
+  const qrDataUrl = await QRCode.toDataURL(params.verifyUrl, {
+    width: 140,
+    margin: 1,
+    color: { dark: "#0f172a", light: "#ffffff" },
+  });
+  const qrBase64 = qrDataUrl.replace(/^data:image\/png;base64,/, "");
+  const qrBuffer = Buffer.from(qrBase64, "base64");
+
+  return new Promise((resolve, reject) => {
+    const doc = new PDFDocument({
+      size: "A4",
+      layout: "landscape",
+      margin: 36,
+    });
+    const chunks: Buffer[] = [];
+    doc.on("data", (c) => chunks.push(c));
+    doc.on("end", () => resolve(Buffer.concat(chunks)));
+    doc.on("error", reject);
+
+    const w = doc.page.width;
+    const h = doc.page.height;
+
+    // Background & decorative borders
+    doc.rect(0, 0, w, h).fill("#f8fafc");
+    doc.rect(20, 20, w - 40, h - 40).lineWidth(3).stroke("#1e1b4b");
+    doc.rect(28, 28, w - 56, h - 56).lineWidth(1).stroke("#6d28d9");
+
+    // Top accent bar
+    doc.rect(20, 20, w - 40, 14).fill("#1e1b4b");
+    doc.rect(20, 34, w - 40, 4).fill("#06b6d4");
+
+    // Header
+    doc
+      .fillColor("#1e1b4b")
+      .font("Helvetica-Bold")
+      .fontSize(26)
+      .text("SKILLORA", 56, 56, { continued: true })
+      .fillColor("#6d28d9")
+      .fontSize(13)
+      .text("   EDTECH & CAREER ACADEMY", { align: "left" });
+
+    doc
+      .fillColor("#475569")
+      .font("Helvetica")
+      .fontSize(10)
+      .text("Learn Skills. Build Careers. Shape Your Future.", 56, 86);
+
+    doc
+      .fillColor("#0f172a")
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text(`Certificate ID: ${params.certificateCode}`, w - 260, 62, {
+        width: 204,
+        align: "right",
+      });
+
+    // Main title
+    doc
+      .fillColor("#6d28d9")
+      .font("Helvetica-Bold")
+      .fontSize(14)
+      .text("CERTIFICATE OF ACHIEVEMENT", 0, 130, { align: "center" });
+
+    doc
+      .fillColor("#334155")
+      .font("Helvetica")
+      .fontSize(13)
+      .text("This is to certify that", 0, 165, { align: "center" });
+
+    doc
+      .fillColor("#0f172a")
+      .font("Helvetica-Bold")
+      .fontSize(34)
+      .text(params.recipientName, 60, 195, { align: "center", width: w - 120 });
+
+    doc
+      .moveTo(w / 2 - 170, 240)
+      .lineTo(w / 2 + 170, 240)
+      .lineWidth(1.5)
+      .stroke("#06b6d4");
+
+    doc
+      .fillColor("#334155")
+      .font("Helvetica")
+      .fontSize(13)
+      .text("has successfully completed all modules, assessments, and requirements of", 60, 258, {
+        align: "center",
+        width: w - 120,
+      });
+
+    doc
+      .fillColor("#1e1b4b")
+      .font("Helvetica-Bold")
+      .fontSize(22)
+      .text(params.programTitle, 60, 286, { align: "center", width: w - 120 });
+
+    doc
+      .fillColor("#475569")
+      .font("Helvetica")
+      .fontSize(12)
+      .text(
+        `Duration: ${params.durationText}   |   Completion Date: ${params.completionDate}   |   Issue Date: ${params.issueDate}`,
+        60,
+        326,
+        { align: "center", width: w - 120 }
+      );
+
+    // Signatures
+    const sigY = h - 135;
+    doc.moveTo(80, sigY).lineTo(250, sigY).lineWidth(1).stroke("#64748b");
+    doc
+      .fillColor("#0f172a")
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text("Dr. Ananya Rao", 80, sigY + 8, { width: 170, align: "center" });
+    doc
+      .fillColor("#475569")
+      .font("Helvetica")
+      .fontSize(9)
+      .text("Academic Director, Skillora", 80, sigY + 24, { width: 170, align: "center" });
+
+    doc.moveTo(300, sigY).lineTo(470, sigY).lineWidth(1).stroke("#64748b");
+    doc
+      .fillColor("#0f172a")
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text("Arjun Mehta", 300, sigY + 8, { width: 170, align: "center" });
+    doc
+      .fillColor("#475569")
+      .font("Helvetica")
+      .fontSize(9)
+      .text("Founder & CEO, Skillora", 300, sigY + 24, { width: 170, align: "center" });
+
+    // QR Code Block
+    doc.image(qrBuffer, w - 165, h - 175, { width: 95, height: 95 });
+    doc
+      .fillColor("#475569")
+      .font("Helvetica")
+      .fontSize(8)
+      .text("Scan to Verify Authenticity", w - 185, h - 75, {
+        width: 135,
+        align: "center",
+      });
+    doc
+      .fillColor("#1e1b4b")
+      .font("Helvetica-Bold")
+      .fontSize(8)
+      .text(params.verifyUrl, w - 260, h - 62, {
+        width: 210,
+        align: "right",
+      });
+
+    doc.end();
+  });
+}
+
+export async function saveCertificatePdf(
+  certificateCode: string,
+  buffer: Buffer
+): Promise<string> {
+  const supabase = getSupabaseAdminClient();
+  if (supabase) {
+    try {
+      const bucket = "skillora-media";
+      const { data: buckets } = await supabase.storage.listBuckets();
+      if (!buckets?.some((b) => b.name === bucket)) {
+        await supabase.storage.createBucket(bucket, { public: true });
+      }
+      await supabase.storage
+        .from(bucket)
+        .upload(`certificates/${certificateCode}.pdf`, buffer, {
+          contentType: "application/pdf",
+          upsert: true,
+        });
+    } catch {
+      // Non-blocking; /api/certificates/[code]/pdf also regenerates on demand
+    }
+  }
+
+  try {
+    fs.mkdirSync(CERT_STORAGE_DIR, { recursive: true });
+    const filePath = path.join(CERT_STORAGE_DIR, `${certificateCode}.pdf`);
+    fs.writeFileSync(filePath, buffer);
+  } catch {
+    // Read-only filesystem fallback: PDF route renders dynamically from DB
+  }
+  return `/api/certificates/${certificateCode}/pdf`;
+}
+
+export interface EligibilityResult {
+  eligible: boolean;
+  reasons: string[];
+  details: {
+    lessonsCompleted: number;
+    totalLessons: number;
+    examsPassed: number;
+    totalExams: number;
+    assignmentsApproved: number;
+    totalAssignments: number;
+    cameraVerified: boolean;
+  };
+}
+
+export async function checkCourseCertificateEligibility(
+  userId: string,
+  courseId: string
+): Promise<EligibilityResult> {
+  const enrollment = await queryOne<{ status: string }>(
+    `SELECT status FROM enrollments WHERE user_id = $1 AND course_id = $2`,
+    [userId, courseId]
+  );
+
+  const reasons: string[] = [];
+  if (!enrollment || !["active", "completed"].includes(enrollment.status)) {
+    reasons.push("Active enrollment in this course is required.");
+  }
+
+  const lessonStats = await queryOne<{ total: string; done: string }>(
+    `SELECT
+       COUNT(l.id)::text AS total,
+       COUNT(CASE WHEN lp.completed = TRUE THEN 1 END)::text AS done
+     FROM course_modules m
+     JOIN lessons l ON l.module_id = m.id
+     LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = $1
+     WHERE m.course_id = $2`,
+    [userId, courseId]
+  );
+
+  const totalLessons = parseInt(lessonStats?.total || "0", 10);
+  const lessonsCompleted = parseInt(lessonStats?.done || "0", 10);
+  if (totalLessons > 0 && lessonsCompleted < totalLessons) {
+    reasons.push(`Complete all lessons (${lessonsCompleted}/${totalLessons} done).`);
+  }
+
+  const examStats = await queryOne<{ total: string; passed: string }>(
+    `SELECT
+       COUNT(e.id)::text AS total,
+       COUNT(DISTINCT CASE WHEN qa.passed = TRUE THEN e.id END)::text AS passed
+     FROM main_examinations e
+     LEFT JOIN quiz_attempts qa ON qa.exam_id = e.id AND qa.user_id = $1 AND qa.passed = TRUE
+     WHERE e.course_id = $2`,
+    [userId, courseId]
+  );
+
+  const totalExams = parseInt(examStats?.total || "0", 10);
+  const examsPassed = parseInt(examStats?.passed || "0", 10);
+  if (totalExams > 0 && examsPassed < totalExams) {
+    reasons.push(
+      `Pass all main module and final examinations with >= 75% (${examsPassed}/${totalExams} passed).`
+    );
+  }
+
+  const assignStats = await queryOne<{ total: string; approved: string }>(
+    `SELECT
+       COUNT(a.id)::text AS total,
+       COUNT(CASE WHEN s.status = 'approved' THEN 1 END)::text AS approved
+     FROM assignments a
+     LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = $1
+     WHERE a.course_id = $2`,
+    [userId, courseId]
+  );
+
+  const totalAssignments = parseInt(assignStats?.total || "0", 10);
+  const assignmentsApproved = parseInt(assignStats?.approved || "0", 10);
+  if (totalAssignments > 0 && assignmentsApproved < totalAssignments) {
+    reasons.push(
+      `Complete and get approval on all course assignments (${assignmentsApproved}/${totalAssignments} approved).`
+    );
+  }
+
+  const courseRow = await queryOne<{ camera_verification_required: boolean }>(
+    `SELECT camera_verification_required FROM courses WHERE id = $1`,
+    [courseId]
+  );
+
+  let cameraVerified = true;
+  if (courseRow?.camera_verification_required) {
+    const camRow = await queryOne<{ id: string }>(
+      `SELECT id FROM camera_verifications
+       WHERE user_id = $1 AND course_id = $2 AND (flagged = FALSE OR review_status = 'cleared')
+       LIMIT 1`,
+      [userId, courseId]
+    );
+    if (!camRow) {
+      cameraVerified = false;
+      reasons.push(
+        "Complete camera or alternative proctor verification on the final examination."
+      );
+    }
+  }
+
+  return {
+    eligible: reasons.length === 0,
+    reasons,
+    details: {
+      lessonsCompleted,
+      totalLessons,
+      examsPassed,
+      totalExams,
+      assignmentsApproved,
+      totalAssignments,
+      cameraVerified,
+    },
+  };
+}
+
+export async function issueCourseCertificate(params: {
+  userId: string;
+  courseId: string;
+  issuedBy?: string | null;
+  forcePendingApproval?: boolean;
+}) {
+  const existing = await queryOne<{
+    id: string;
+    certificate_code: string;
+    status: string;
+    pdf_url: string;
+    qr_verify_url: string;
+  }>(
+    `SELECT id, certificate_code, status, pdf_url, qr_verify_url
+     FROM certificates
+     WHERE user_id = $1 AND course_id = $2 AND status <> 'revoked'
+     LIMIT 1`,
+    [params.userId, params.courseId]
+  );
+  if (existing) return existing;
+
+  const user = await queryOne<{ full_name: string; email: string }>(
+    `SELECT full_name, email FROM users WHERE id = $1`,
+    [params.userId]
+  );
+  const course = await queryOne<{
+    title: string;
+    duration: string;
+    requires_admin_cert_approval: boolean;
+  }>(
+    `SELECT title, duration, requires_admin_cert_approval FROM courses WHERE id = $1`,
+    [params.courseId]
+  );
+
+  if (!user || !course) throw new Error("User or course not found");
+
+  const certificateCode = await generateNextCertificateCode();
+  const verifyUrl = `${getAppUrl()}/verify/${certificateCode}`;
+  const today = new Date().toISOString().slice(0, 10);
+
+  const pdfBuffer = await renderCertificatePdfBuffer({
+    certificateCode,
+    recipientName: user.full_name,
+    programTitle: course.title,
+    durationText: course.duration,
+    completionDate: today,
+    issueDate: today,
+    verifyUrl,
+  });
+
+  const pdfUrl = await saveCertificatePdf(certificateCode, pdfBuffer);
+  const status =
+    params.forcePendingApproval || course.requires_admin_cert_approval
+      ? "pending_approval"
+      : "valid";
+
+  const inserted = await queryOne<{
+    id: string;
+    certificate_code: string;
+    status: string;
+    pdf_url: string;
+    qr_verify_url: string;
+  }>(
+    `INSERT INTO certificates (
+       certificate_code, user_id, course_id, recipient_name, program_title,
+       duration_text, completion_date, issue_date, pdf_url, qr_verify_url, status, issued_by
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     RETURNING id, certificate_code, status, pdf_url, qr_verify_url`,
+    [
+      certificateCode,
+      params.userId,
+      params.courseId,
+      user.full_name,
+      course.title,
+      course.duration,
+      today,
+      today,
+      pdfUrl,
+      verifyUrl,
+      status,
+      params.issuedBy ?? null,
+    ]
+  );
+
+  await query(
+    `UPDATE enrollments SET status = 'completed', progress_percent = 100, completed_at = NOW(), updated_at = NOW()
+     WHERE user_id = $1 AND course_id = $2`,
+    [params.userId, params.courseId]
+  );
+
+  await createNotification({
+    userId: params.userId,
+    title:
+      status === "valid"
+        ? "Certificate Issued!"
+        : "Certificate Pending Admin Approval",
+    message:
+      status === "valid"
+        ? `Congratulations! Your certificate ${certificateCode} for ${course.title} is ready.`
+        : `You completed ${course.title}. Certificate ${certificateCode} is awaiting admin approval.`,
+    type: "certificate",
+    linkUrl: `/student`,
+  });
+
+  if (status === "valid") {
+    await sendEmail({
+      to: user.email,
+      subject: `Congratulations! Your Skillora Certificate (${certificateCode})`,
+      templateName: "certificate_issued",
+      html: `
+        <h2>Congratulations, ${user.full_name}!</h2>
+        <p>You have successfully completed <strong>${course.title}</strong> on Skillora.</p>
+        <p><strong>Certificate ID:</strong> ${certificateCode}</p>
+        <p>Verify your certificate anytime at: <a href="${verifyUrl}">${verifyUrl}</a></p>
+        <p>Your verified PDF certificate is attached to this email.</p>
+      `,
+      attachments: [
+        {
+          filename: `${certificateCode}.pdf`,
+          content: pdfBuffer,
+          contentType: "application/pdf",
+        },
+      ],
+      payload: { certificateCode, courseTitle: course.title },
+    });
+  }
+
+  return inserted!;
+}

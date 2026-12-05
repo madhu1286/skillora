@@ -1,9 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
+  serverExternalPackages: [
+    "pdfkit",
+    "@electric-sql/pglite",
+    "pg",
+    "bcryptjs",
+    "nodemailer",
+  ],
+  outputFileTracingIncludes: {
+    "/*": [
+      "./database/migrations/**/*",
+      "./node_modules/pdfkit/js/data/**/*",
+    ],
+  },
   turbopack: {
     rules: {
       "*.css": {
@@ -11,6 +21,12 @@ const nextConfig: NextConfig = {
         as: "*.css",
       },
     },
+  },
+  images: {
+    remotePatterns: [
+      { protocol: "https", hostname: "**" },
+      { protocol: "http", hostname: "localhost" },
+    ],
   },
 };
 

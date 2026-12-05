@@ -1,0 +1,1832 @@
+"use client";
+
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  Award,
+  BookOpen,
+  Briefcase,
+  Building2,
+  Camera,
+  CheckCircle2,
+  CreditCard,
+  Download,
+  FileText,
+  Globe,
+  LayoutDashboard,
+  Mail,
+  Plus,
+  RefreshCw,
+  Shield,
+  Trash2,
+  Users,
+  XCircle,
+} from "lucide-react";
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
+import { PortalShell, type PortalNavItem } from "@/components/layouts/PortalShell";
+import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { ImageUploader } from "@/components/ui/image-uploader";
+import { Input, Select, Textarea } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
+import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { useToast } from "@/components/ui/toast";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import type { HomepageGalleryItem, LeadershipProfile, SessionUser } from "@/types";
+
+interface AdminData {
+  stats: {
+    totalStudents: number;
+    activeStudents: number;
+    totalFaculty: number;
+    totalStaff: number;
+    totalMentors: number;
+    totalCourses: number;
+    activeInternships: number;
+    upcomingWorkshops: number;
+    totalEnrollments: number;
+    totalRevenue: number;
+    pendingApprovals: number;
+    certificatesIssued: number;
+    completionRate: number;
+  };
+  users: Array<{
+    id: string;
+    email: string;
+    full_name: string;
+    role: string;
+    status: string;
+    college_name?: string;
+    skill_points?: number;
+  }>;
+  courses: Array<{
+    id: string;
+    course_code: string;
+    title: string;
+    slug: string;
+    duration: string;
+    course_type: string;
+    fee_amount: string;
+    instructor_name: string | null;
+    status: string;
+    is_published: boolean;
+    batch_closed: boolean;
+  }>;
+  mentors: Array<{
+    id: string;
+    display_name: string;
+    email: string;
+    qualification: string;
+    specialization: string;
+    availability_status: string;
+    rating: string;
+  }>;
+  enrollments: Array<{
+    id: string;
+    student_name: string;
+    student_email: string;
+    course_title: string;
+    status: string;
+    progress_percent: string;
+    preferred_mentor_name: string | null;
+    assigned_mentor_name: string | null;
+  }>;
+  payments: Array<{
+    id: string;
+    receipt_number: string;
+    student_name: string;
+    course_title: string;
+    amount: string;
+    status: string;
+    payment_method: string;
+    mode: string;
+    created_at: string;
+  }>;
+  certificates: Array<{
+    id: string;
+    certificate_code: string;
+    recipient_name: string;
+    program_title: string;
+    issue_date: string;
+    status: string;
+    qr_verify_url: string;
+  }>;
+  internships: Array<{
+    id: string;
+    title: string;
+    internship_type: string;
+    duration: string;
+    seats_filled: number;
+    seats_total: number;
+    status: string;
+  }>;
+  internshipApplications: Array<{
+    id: string;
+    internship_title: string;
+    student_name: string;
+    student_email: string;
+    motivation: string;
+    status: string;
+  }>;
+  workshops: Array<{
+    id: string;
+    title: string;
+    speaker_name: string;
+    workshop_date: string;
+    mode: string;
+    seat_limit: number;
+    status: string;
+  }>;
+  cms: {
+    brand?: { heroHeadline?: string; heroDescription?: string; announcementBanner?: string };
+    leadership?: LeadershipProfile[];
+    gallery?: HomepageGalleryItem[];
+  };
+  auditLogs: Array<{
+    id: string;
+    actor_name: string | null;
+    actor_role: string | null;
+    action: string;
+    entity_type: string;
+    entity_id: string | null;
+    created_at: string;
+  }>;
+  cameraVerifications: Array<{
+    id: string;
+    student_name: string;
+    course_title: string;
+    exam_title: string;
+    verification_method: string;
+    interruption_count: number;
+    flagged: boolean;
+    flag_reason: string | null;
+    review_status: string;
+    snapshot_url: string | null;
+  }>;
+  collegePartnerships: Array<{
+    id: string;
+    college_name: string;
+    city: string;
+    state: string;
+    contact_person: string;
+    batch_name: string;
+    course_title: string | null;
+    student_count: number;
+    status: string;
+  }>;
+  supportTickets: Array<{
+    id: string;
+    user_name: string;
+    subject: string;
+    priority: string;
+    status: string;
+    description: string;
+  }>;
+  emailLogs: Array<{
+    id: string;
+    recipient_email: string;
+    subject: string;
+    provider: string;
+    status: string;
+    error_message: string | null;
+    created_at: string;
+  }>;
+  categories: Array<{ id: string; name: string }>;
+  monthlySeries: Array<{ month: string; revenue: number; enrollments: number }>;
+}
+
+export function AdminPortalClient({ user }: { user: SessionUser }) {
+  const { toast } = useToast();
+  const [tab, setTab] = useState("overview");
+  const [data, setData] = useState<AdminData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [confirmSuspend, setConfirmSuspend] = useState<{
+    id: string;
+    name: string;
+    nextStatus: "active" | "suspended";
+  } | null>(null);
+
+  // Forms state
+  const [newUser, setNewUser] = useState({
+    fullName: "",
+    email: "",
+    password: "",
+    role: "student",
+    phone: "",
+    collegeName: "",
+  });
+  const [newCourse, setNewCourse] = useState({
+    courseCode: "",
+    title: "",
+    description: "",
+    duration: "6 Weeks",
+    courseType: "skill_program",
+    feeAmount: "2999",
+    instructorId: "",
+  });
+  const [newCollege, setNewCollege] = useState({
+    collegeName: "",
+    city: "",
+    state: "",
+    contactPerson: "",
+    contactEmail: "",
+    batchName: "",
+    studentCount: "60",
+    assignedCourseId: "",
+  });
+  const [newWorkshop, setNewWorkshop] = useState({
+    title: "",
+    speakerName: "",
+    workshopDate: "",
+    mode: "online",
+    feeAmount: "0",
+  });
+  const [newInternship, setNewInternship] = useState({
+    title: "",
+    description: "",
+    category: "Software Engineering",
+    internshipType: "short_term",
+    duration: "6 Weeks",
+    feeAmount: "0",
+    seatsTotal: "30",
+  });
+  const [recForm, setRecForm] = useState({
+    courseId: "",
+    recommendedCourseId: "",
+    relationshipType: "next",
+    benefitSummary: "",
+  });
+  const [assignMentorState, setAssignMentorState] = useState<Record<string, string>>({});
+  const [heroForm, setHeroForm] = useState({
+    heroHeadline: "",
+    heroDescription: "",
+    announcementBanner: "",
+  });
+  const [leadersForm, setLeadersForm] = useState<LeadershipProfile[]>([]);
+  const [galleryForm, setGalleryForm] = useState<HomepageGalleryItem[]>([]);
+
+  const loadData = useCallback(async (silent = false) => {
+    if (!silent) setLoading(true);
+    if (!silent) setError(null);
+    try {
+      const res = await fetch("/api/admin/overview", { cache: "no-store" });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "Failed to load admin overview");
+      setData(json);
+      if (!silent) {
+        setHeroForm({
+          heroHeadline: json.cms?.brand?.heroHeadline || "",
+          heroDescription: json.cms?.brand?.heroDescription || "",
+          announcementBanner: json.cms?.brand?.announcementBanner || "",
+        });
+        setLeadersForm(json.cms?.leadership || []);
+        setGalleryForm(json.cms?.gallery || []);
+      }
+    } catch (err) {
+      if (!silent) setError(err instanceof Error ? err.message : "Error loading data");
+    } finally {
+      if (!silent) setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadData();
+    const timer = setInterval(() => {
+      loadData(true);
+    }, 8000);
+    return () => clearInterval(timer);
+  }, [loadData]);
+
+  const runAction = async (
+    url: string,
+    method: string,
+    payload: unknown,
+    successTitle: string
+  ) => {
+    const res = await fetch(url, {
+      method,
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    const json = await res.json();
+    if (!res.ok) {
+      toast({ type: "error", title: "Action Failed", description: json.error });
+      return false;
+    }
+    toast({ type: "success", title: successTitle, description: json.message });
+    await loadData();
+    return true;
+  };
+
+  const pendingUsersCount =
+    data?.users.filter((u) => u.status === "pending_verification").length ?? 0;
+
+  const navItems: PortalNavItem[] = [
+    { id: "overview", label: "Analytics & KPIs", icon: <LayoutDashboard className="h-4 w-4" /> },
+    { id: "users", label: "User Management", icon: <Users className="h-4 w-4" />, badge: pendingUsersCount },
+    { id: "courses", label: "Courses & Approvals", icon: <BookOpen className="h-4 w-4" />, badge: data?.stats.pendingApprovals },
+    { id: "mentors", label: "Mentors & Mapping", icon: <Shield className="h-4 w-4" /> },
+    { id: "programs", label: "Internships & Workshops", icon: <Briefcase className="h-4 w-4" /> },
+    { id: "payments", label: "Payments & Reports", icon: <CreditCard className="h-4 w-4" /> },
+    { id: "certificates", label: "Certificates & Camera", icon: <Award className="h-4 w-4" /> },
+    { id: "cms", label: "Homepage & 6 Leaders", icon: <Globe className="h-4 w-4" /> },
+    { id: "operations", label: "Colleges, Emails & Audits", icon: <Building2 className="h-4 w-4" /> },
+  ];
+
+  const chartData = data?.monthlySeries || [];
+
+  return (
+    <PortalShell
+      user={user}
+      portalLabel="Admin Control Center"
+      navItems={navItems}
+      activeTab={tab}
+      onTabChange={setTab}
+    >
+      {loading && !data ? (
+        <LoadingState label="Loading Admin Control Center..." />
+      ) : error ? (
+        <ErrorState message={error} onRetry={loadData} />
+      ) : data ? (
+        <div className="space-y-6">
+          {/* OVERVIEW */}
+          {tab === "overview" && (
+            <div className="space-y-6">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2">
+                    <h2 className="text-2xl font-extrabold">Platform Overview</h2>
+                    <Badge variant="success" className="text-[10px]">
+                      ● Live Real-Time
+                    </Badge>
+                  </div>
+                  <p className="text-xs text-slate-500">
+                    Real-time PostgreSQL metrics auto-refreshing every 8s across all Skillora portals.
+                  </p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => loadData(false)}>
+                    <RefreshCw className="h-4 w-4" /> Refresh
+                  </Button>
+                  <a href="/api/admin/reports?type=payments&format=csv">
+                    <Button variant="outline" size="sm">
+                      <Download className="h-4 w-4" /> Export CSV
+                    </Button>
+                  </a>
+                  <a href="/api/admin/reports?type=payments&format=pdf">
+                    <Button variant="primary" size="sm">
+                      <FileText className="h-4 w-4" /> Export PDF
+                    </Button>
+                  </a>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+                {[
+                  { label: "Total Students", val: data.stats.totalStudents },
+                  { label: "Active Students", val: data.stats.activeStudents },
+                  { label: "Total Faculty", val: data.stats.totalFaculty },
+                  { label: "Total Staff", val: data.stats.totalStaff },
+                  { label: "Total Mentors", val: data.stats.totalMentors },
+                  { label: "Total Courses", val: data.stats.totalCourses },
+                  { label: "Active Internships", val: data.stats.activeInternships },
+                  { label: "Upcoming Workshops", val: data.stats.upcomingWorkshops },
+                  { label: "Total Enrollments", val: data.stats.totalEnrollments },
+                  { label: "Total Revenue", val: formatCurrency(data.stats.totalRevenue) },
+                  { label: "Pending Approvals", val: data.stats.pendingApprovals },
+                  { label: "Certificates Issued", val: data.stats.certificatesIssued },
+                  { label: "Completion Rate", val: `${data.stats.completionRate}%` },
+                ].map((k) => (
+                  <Card key={k.label} className="p-4">
+                    <p className="text-xs text-slate-500">{k.label}</p>
+                    <p className="text-2xl font-extrabold mt-1 text-slate-900 dark:text-white">
+                      {k.val}
+                    </p>
+                  </Card>
+                ))}
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Monthly Revenue Trend (INR)</CardTitle>
+                  </CardHeader>
+                  <CardContent className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chartData}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="month" fontSize={12} />
+                        <YAxis fontSize={12} />
+                        <Tooltip />
+                        <Bar dataKey="revenue" fill="#6d28d9" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </CardContent>
+                </Card>
+
+                <Card>
+                  <CardHeader>
+                    <CardTitle>Enrollment Velocity</CardTitle>
+                  </CardHeader>
+                  <CardContent className="h-64">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={chartData}>
+                        <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
+                        <XAxis dataKey="month" fontSize={12} />
+                        <YAxis fontSize={12} />
+                        <Tooltip />
+                        <Bar dataKey="enrollments" fill="#06b6d4" radius={[6, 6, 0, 0]} />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </CardContent>
+                </Card>
+              </div>
+            </div>
+          )}
+
+          {/* USERS */}
+          {tab === "users" && (
+            <div className="space-y-6">
+              {data.users.some((u) => u.status === "pending_verification") && (
+                <Card className="p-6 space-y-4 border-amber-300 dark:border-amber-800 bg-amber-50/40 dark:bg-amber-950/20">
+                  <div className="flex items-center justify-between">
+                    <div>
+                      <Badge variant="warning">Action Required</Badge>
+                      <h3 className="font-bold text-lg mt-1">
+                        Pending Faculty & Mentor Account Verification Requests
+                      </h3>
+                    </div>
+                  </div>
+                  <div className="space-y-2.5">
+                    {data.users
+                      .filter((u) => u.status === "pending_verification")
+                      .map((pu) => (
+                        <div
+                          key={pu.id}
+                          className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-white dark:bg-slate-900 p-4"
+                        >
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="font-bold text-sm">{pu.full_name}</span>
+                              <Badge variant="purple">{pu.role.toUpperCase()}</Badge>
+                            </div>
+                            <p className="text-xs text-slate-500 mt-0.5">{pu.email}</p>
+                          </div>
+                          <div className="flex gap-2">
+                            <Button
+                              size="sm"
+                              variant="cyan"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/users",
+                                  "PATCH",
+                                  { userId: pu.id, status: "active" },
+                                  `${pu.full_name} Verified & Approved`
+                                )
+                              }
+                            >
+                              <CheckCircle2 className="h-3.5 w-3.5" /> Verify & Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/users",
+                                  "PATCH",
+                                  { userId: pu.id, status: "suspended" },
+                                  `${pu.full_name} Rejected`
+                                )
+                              }
+                            >
+                              <XCircle className="h-3.5 w-3.5" /> Reject
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                  </div>
+                </Card>
+              )}
+
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">Add Student / Faculty / Mentor / Staff / Admin</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+                  <Input
+                    placeholder="Full Name"
+                    value={newUser.fullName}
+                    onChange={(e) => setNewUser({ ...newUser, fullName: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Email"
+                    value={newUser.email}
+                    onChange={(e) => setNewUser({ ...newUser, email: e.target.value })}
+                  />
+                  <PasswordInput
+                    placeholder="Password (min 8 chars)"
+                    value={newUser.password}
+                    onChange={(e) => setNewUser({ ...newUser, password: e.target.value })}
+                  />
+                  <Select
+                    value={newUser.role}
+                    onChange={(e) => setNewUser({ ...newUser, role: e.target.value })}
+                  >
+                    <option value="student">Student</option>
+                    <option value="faculty">Faculty (Teaches Courses, Internships & Workshops)</option>
+                    <option value="mentor">Mentor (Observes Student Progress & Assignments)</option>
+                    <option value="staff">Staff / Instructor</option>
+                    <option value="admin">Admin</option>
+                  </Select>
+                  <Input
+                    placeholder="Phone"
+                    value={newUser.phone}
+                    onChange={(e) => setNewUser({ ...newUser, phone: e.target.value })}
+                  />
+                  <Button
+                    onClick={async () => {
+                      const ok = await runAction("/api/admin/users", "POST", newUser, "User Added");
+                      if (ok)
+                        setNewUser({
+                          fullName: "",
+                          email: "",
+                          password: "",
+                          role: "student",
+                          phone: "",
+                          collegeName: "",
+                        });
+                    }}
+                  >
+                    Create User
+                  </Button>
+                </div>
+              </Card>
+
+              <Card className="overflow-x-auto">
+                <table className="w-full text-sm">
+                  <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase text-slate-500">
+                    <tr>
+                      <th className="p-4">Name</th>
+                      <th className="p-4">Email</th>
+                      <th className="p-4">Role</th>
+                      <th className="p-4">Status</th>
+                      <th className="p-4">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                    {data.users.map((u) => (
+                      <tr key={u.id}>
+                        <td className="p-4 font-semibold">{u.full_name}</td>
+                        <td className="p-4 text-slate-500">{u.email}</td>
+                        <td className="p-4">
+                          <Select
+                            value={u.role}
+                            onChange={(e) =>
+                              runAction(
+                                "/api/admin/users",
+                                "PATCH",
+                                { userId: u.id, role: e.target.value },
+                                "Role Updated"
+                              )
+                            }
+                            className="h-8 w-32 text-xs"
+                          >
+                            <option value="student">student</option>
+                            <option value="faculty">faculty</option>
+                            <option value="mentor">mentor</option>
+                            <option value="staff">staff</option>
+                            <option value="admin">admin</option>
+                          </Select>
+                        </td>
+                        <td className="p-4">
+                          <Badge
+                            variant={
+                              u.status === "active"
+                                ? "success"
+                                : u.status === "pending_verification"
+                                ? "warning"
+                                : "danger"
+                            }
+                          >
+                            {u.status}
+                          </Badge>
+                        </td>
+                        <td className="p-4 flex gap-2">
+                          {u.status === "pending_verification" && (
+                            <Button
+                              size="sm"
+                              variant="cyan"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/users",
+                                  "PATCH",
+                                  { userId: u.id, status: "active" },
+                                  "Account Approved"
+                                )
+                              }
+                            >
+                              Approve
+                            </Button>
+                          )}
+                          {u.id !== user.id && (
+                            <Button
+                              size="sm"
+                              variant={u.status === "active" ? "danger" : "outline"}
+                              onClick={() =>
+                                setConfirmSuspend({
+                                  id: u.id,
+                                  name: u.full_name,
+                                  nextStatus: u.status === "active" ? "suspended" : "active",
+                                })
+                              }
+                            >
+                              {u.status === "active" ? "Suspend" : "Activate"}
+                            </Button>
+                          )}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </div>
+          )}
+
+          {/* COURSES & APPROVALS */}
+          {tab === "courses" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="font-bold text-lg">Create & Publish Course</h3>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setNewCourse({
+                        courseCode: "",
+                        title: "",
+                        description: "",
+                        duration: "",
+                        courseType: "skill_program",
+                        feeAmount: "",
+                        instructorId: "",
+                      })
+                    }
+                  >
+                    Clear Form
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold">Course Code *</label>
+                    <Input
+                      placeholder="e.g. SKL-FS-101"
+                      value={newCourse.courseCode}
+                      onChange={(e) => setNewCourse({ ...newCourse, courseCode: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Course Title *</label>
+                    <Input
+                      placeholder="e.g. Full Stack Web Development"
+                      value={newCourse.title}
+                      onChange={(e) => setNewCourse({ ...newCourse, title: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Duration *</label>
+                    <Input
+                      placeholder="e.g. 6 Weeks"
+                      value={newCourse.duration}
+                      onChange={(e) => setNewCourse({ ...newCourse, duration: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Fee (INR) *</label>
+                    <Input
+                      placeholder="e.g. 2999"
+                      type="number"
+                      value={newCourse.feeAmount}
+                      onChange={(e) => setNewCourse({ ...newCourse, feeAmount: e.target.value })}
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Course Type</label>
+                    <Select
+                      value={newCourse.courseType}
+                      onChange={(e) => setNewCourse({ ...newCourse, courseType: e.target.value })}
+                      className="mt-1"
+                    >
+                      <option value="skill_program">Skill Program</option>
+                      <option value="certification">Certification</option>
+                      <option value="bootcamp">Bootcamp</option>
+                      <option value="diploma">Diploma</option>
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Assign Faculty / Instructor</label>
+                    <Select
+                      value={newCourse.instructorId}
+                      onChange={(e) => setNewCourse({ ...newCourse, instructorId: e.target.value })}
+                      className="mt-1"
+                    >
+                      <option value="">Select Faculty / Instructor</option>
+                      {data.users
+                        .filter((u) => u.role === "faculty" || u.role === "staff")
+                        .map((s) => (
+                          <option key={s.id} value={s.id}>
+                            {s.full_name} ({s.role})
+                          </option>
+                        ))}
+                    </Select>
+                  </div>
+                </div>
+                <div>
+                  <label className="text-xs font-semibold">Course Description * (min 10 characters)</label>
+                  <Textarea
+                    placeholder="Describe the curriculum, modules, and skills students will learn..."
+                    value={newCourse.description}
+                    onChange={(e) => setNewCourse({ ...newCourse, description: e.target.value })}
+                    className="mt-1"
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    onClick={async () => {
+                      const ok = await runAction(
+                        "/api/admin/courses",
+                        "POST",
+                        {
+                          ...newCourse,
+                          feeAmount: Number(newCourse.feeAmount || 0),
+                          instructorId: newCourse.instructorId || null,
+                          skillsCovered: ["Industry Lab", "Verified Exam"],
+                          learningOutcomes: ["Master core curriculum"],
+                        },
+                        "Course Created"
+                      );
+                      if (ok)
+                        setNewCourse({
+                          courseCode: "",
+                          title: "",
+                          description: "",
+                          duration: "6 Weeks",
+                          courseType: "skill_program",
+                          feeAmount: "2999",
+                          instructorId: "",
+                        });
+                    }}
+                  >
+                    Create & Publish Course
+                  </Button>
+                </div>
+              </Card>
+
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">Configure Smart Course Recommendations</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Select
+                    value={recForm.courseId}
+                    onChange={(e) => setRecForm({ ...recForm, courseId: e.target.value })}
+                  >
+                    <option value="">After completing...</option>
+                    {data.courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </Select>
+                  <Select
+                    value={recForm.recommendedCourseId}
+                    onChange={(e) =>
+                      setRecForm({ ...recForm, recommendedCourseId: e.target.value })
+                    }
+                  >
+                    <option value="">Recommend next course...</option>
+                    {data.courses.map((c) => (
+                      <option key={c.id} value={c.id}>
+                        {c.title}
+                      </option>
+                    ))}
+                  </Select>
+                  <Input
+                    placeholder="Benefit summary"
+                    value={recForm.benefitSummary}
+                    onChange={(e) => setRecForm({ ...recForm, benefitSummary: e.target.value })}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() =>
+                      runAction(
+                        "/api/admin/courses",
+                        "PATCH",
+                        { action: "add_recommendation", ...recForm },
+                        "Recommendation Saved"
+                      )
+                    }
+                  >
+                    Link Recommendation
+                  </Button>
+                </div>
+              </Card>
+
+              <div className="space-y-3">
+                {data.courses.map((c) => (
+                  <Card key={c.id} className="p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant="cyan">{c.course_code}</Badge>
+                        <Badge
+                          variant={
+                            c.status === "approved"
+                              ? "success"
+                              : c.status === "pending_approval"
+                              ? "warning"
+                              : "danger"
+                          }
+                        >
+                          {c.status}
+                        </Badge>
+                        <Badge variant={c.is_published ? "purple" : "default"}>
+                          {c.is_published ? "Published" : "Unpublished"}
+                        </Badge>
+                      </div>
+                      <h4 className="font-bold text-base mt-1">{c.title}</h4>
+                      <p className="text-xs text-slate-500">
+                        {c.duration} • {formatCurrency(c.fee_amount)} • Instructor:{" "}
+                        {c.instructor_name || "Unassigned"}
+                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      {c.status === "pending_approval" && (
+                        <>
+                          <Button
+                            size="sm"
+                            variant="cyan"
+                            onClick={() =>
+                              runAction(
+                                "/api/admin/courses",
+                                "PATCH",
+                                { courseId: c.id, action: "approve" },
+                                "Course Approved & Published"
+                              )
+                            }
+                          >
+                            <CheckCircle2 className="h-3.5 w-3.5" /> Approve
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="danger"
+                            onClick={() =>
+                              runAction(
+                                "/api/admin/courses",
+                                "PATCH",
+                                { courseId: c.id, action: "reject" },
+                                "Course Rejected"
+                              )
+                            }
+                          >
+                            <XCircle className="h-3.5 w-3.5" /> Reject
+                          </Button>
+                        </>
+                      )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() =>
+                          runAction(
+                            "/api/admin/courses",
+                            "PATCH",
+                            {
+                              courseId: c.id,
+                              action: c.is_published ? "unpublish" : "publish",
+                            },
+                            c.is_published ? "Unpublished" : "Published"
+                          )
+                        }
+                      >
+                        {c.is_published ? "Unpublish" : "Publish"}
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        onClick={() =>
+                          runAction(
+                            "/api/admin/courses",
+                            "PATCH",
+                            { courseId: c.id, action: "close_batch" },
+                            "Batch Closed & Report Sent to Mentor"
+                          )
+                        }
+                      >
+                        Close Batch & Email Mentor Report
+                      </Button>
+                    </div>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* MENTORS */}
+          {tab === "mentors" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">Assign Students to Mentors (Triggers Gmail Notification)</h3>
+                {data.enrollments.map((enr) => (
+                  <div
+                    key={enr.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4"
+                  >
+                    <div>
+                      <p className="font-bold text-sm">{enr.student_name} ({enr.student_email})</p>
+                      <p className="text-xs text-slate-500">
+                        {enr.course_title} • Preferred: {enr.preferred_mentor_name || "None"} • Assigned:{" "}
+                        <strong>{enr.assigned_mentor_name || "Unassigned"}</strong>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Select
+                        value={assignMentorState[enr.id] || ""}
+                        onChange={(e) =>
+                          setAssignMentorState({ ...assignMentorState, [enr.id]: e.target.value })
+                        }
+                        className="h-9 w-48 text-xs"
+                      >
+                        <option value="">Choose Mentor</option>
+                        {data.mentors.map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.display_name} ({m.availability_status})
+                          </option>
+                        ))}
+                      </Select>
+                      <Button
+                        size="sm"
+                        onClick={() => {
+                          const mid = assignMentorState[enr.id];
+                          if (!mid) return;
+                          runAction(
+                            "/api/admin/mentors",
+                            "POST",
+                            { action: "assign_student", enrollmentId: enr.id, mentorId: mid },
+                            "Mentor Assigned"
+                          );
+                        }}
+                      >
+                        Assign & Notify
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </Card>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                {data.mentors.map((m) => (
+                  <Card key={m.id} className="p-5 space-y-3">
+                    <h4 className="font-bold">{m.display_name}</h4>
+                    <p className="text-xs text-slate-500">{m.qualification} • {m.specialization}</p>
+                    <Select
+                      value={m.availability_status}
+                      onChange={(e) =>
+                        runAction(
+                          "/api/admin/mentors",
+                          "POST",
+                          {
+                            action: "set_availability",
+                            mentorId: m.id,
+                            availabilityStatus: e.target.value,
+                          },
+                          "Availability Updated"
+                        )
+                      }
+                      className="h-9 text-xs"
+                    >
+                      <option value="available">Available</option>
+                      <option value="limited">Limited</option>
+                      <option value="unavailable">Unavailable</option>
+                    </Select>
+                  </Card>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* INTERNSHIPS & WORKSHOPS */}
+          {tab === "programs" && (
+            <div className="space-y-6">
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <Card className="p-6 space-y-3">
+                  <h3 className="font-bold text-lg">Create Internship Program</h3>
+                  <Input
+                    placeholder="Internship Title"
+                    value={newInternship.title}
+                    onChange={(e) => setNewInternship({ ...newInternship, title: e.target.value })}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Select
+                      value={newInternship.internshipType}
+                      onChange={(e) =>
+                        setNewInternship({ ...newInternship, internshipType: e.target.value })
+                      }
+                    >
+                      <option value="short_term">Short-Term</option>
+                      <option value="long_term">Long-Term</option>
+                      <option value="online">Online</option>
+                      <option value="project_based">Project-Based</option>
+                    </Select>
+                    <Input
+                      placeholder="Duration"
+                      value={newInternship.duration}
+                      onChange={(e) => setNewInternship({ ...newInternship, duration: e.target.value })}
+                    />
+                  </div>
+                  <Textarea
+                    placeholder="Internship description..."
+                    value={newInternship.description}
+                    onChange={(e) => setNewInternship({ ...newInternship, description: e.target.value })}
+                  />
+                  <Button
+                    onClick={() =>
+                      runAction(
+                        "/api/admin/internships",
+                        "POST",
+                        newInternship,
+                        "Internship Created"
+                      )
+                    }
+                  >
+                    Create Internship
+                  </Button>
+                </Card>
+
+                <Card className="p-6 space-y-3">
+                  <h3 className="font-bold text-lg">Schedule Workshop</h3>
+                  <Input
+                    placeholder="Workshop Title"
+                    value={newWorkshop.title}
+                    onChange={(e) => setNewWorkshop({ ...newWorkshop, title: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Speaker Name"
+                    value={newWorkshop.speakerName}
+                    onChange={(e) => setNewWorkshop({ ...newWorkshop, speakerName: e.target.value })}
+                  />
+                  <div className="grid grid-cols-2 gap-2">
+                    <Input
+                      type="datetime-local"
+                      value={newWorkshop.workshopDate}
+                      onChange={(e) => setNewWorkshop({ ...newWorkshop, workshopDate: e.target.value })}
+                    />
+                    <Select
+                      value={newWorkshop.mode}
+                      onChange={(e) => setNewWorkshop({ ...newWorkshop, mode: e.target.value })}
+                    >
+                      <option value="online">Online</option>
+                      <option value="hybrid">Hybrid</option>
+                      <option value="offline">Offline</option>
+                    </Select>
+                  </div>
+                  <Button
+                    onClick={() =>
+                      runAction(
+                        "/api/admin/workshops",
+                        "POST",
+                        newWorkshop,
+                        "Workshop Scheduled"
+                      )
+                    }
+                  >
+                    Schedule Workshop
+                  </Button>
+                </Card>
+              </div>
+
+              <Card className="p-6 space-y-3">
+                <h3 className="font-bold text-lg">Internship Applications</h3>
+                {data.internshipApplications.length === 0 ? (
+                  <EmptyState
+                    title="No internship applications yet"
+                    description="Student internship applications will appear here for approval."
+                  />
+                ) : (
+                  data.internshipApplications.map((app) => (
+                    <div
+                      key={app.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4"
+                    >
+                      <div>
+                        <p className="font-bold text-sm">
+                          {app.student_name} → {app.internship_title}
+                        </p>
+                        <p className="text-xs text-slate-500 mt-0.5">{app.motivation}</p>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={app.status === "approved" ? "success" : "warning"}>
+                          {app.status}
+                        </Badge>
+                        {app.status === "applied" && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="cyan"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/internships",
+                                  "PATCH",
+                                  { applicationId: app.id, status: "approved" },
+                                  "Application Approved"
+                                )
+                              }
+                            >
+                              Approve
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/internships",
+                                  "PATCH",
+                                  { applicationId: app.id, status: "rejected" },
+                                  "Application Rejected"
+                                )
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* PAYMENTS */}
+          {tab === "payments" && (
+            <Card className="overflow-x-auto">
+              <div className="p-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800">
+                <h3 className="font-bold text-lg">Transactions & Refund Management</h3>
+                <div className="flex gap-2">
+                  <a href="/api/admin/reports?type=payments&format=csv">
+                    <Button size="sm" variant="outline">CSV Report</Button>
+                  </a>
+                  <a href="/api/admin/reports?type=payments&format=pdf">
+                    <Button size="sm" variant="primary">PDF Report</Button>
+                  </a>
+                </div>
+              </div>
+              <table className="w-full text-sm">
+                <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="p-4">Receipt</th>
+                    <th className="p-4">Student</th>
+                    <th className="p-4">Course</th>
+                    <th className="p-4">Amount</th>
+                    <th className="p-4">Status</th>
+                    <th className="p-4">Action</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  {data.payments.map((p) => (
+                    <tr key={p.id}>
+                      <td className="p-4 font-mono text-xs">{p.receipt_number || "N/A"}</td>
+                      <td className="p-4 font-medium">{p.student_name}</td>
+                      <td className="p-4 text-slate-500">{p.course_title || "Program"}</td>
+                      <td className="p-4 font-bold">{formatCurrency(p.amount)}</td>
+                      <td className="p-4">
+                        <Badge
+                          variant={
+                            p.status === "paid"
+                              ? "success"
+                              : p.status === "refunded"
+                              ? "warning"
+                              : "danger"
+                          }
+                        >
+                          {p.status}
+                        </Badge>
+                      </td>
+                      <td className="p-4">
+                        {p.status === "paid" && (
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() =>
+                              runAction(
+                                "/api/admin/payments",
+                                "POST",
+                                { paymentId: p.id, action: "refund" },
+                                "Payment Refunded"
+                              )
+                            }
+                          >
+                            Issue Refund
+                          </Button>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </Card>
+          )}
+
+          {/* CERTIFICATES & CAMERA REVIEWS */}
+          {tab === "certificates" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">Issued & Pending Certificates</h3>
+                {data.certificates.map((cert) => (
+                  <div
+                    key={cert.id}
+                    className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <code className="font-mono font-bold text-sm">
+                          {cert.certificate_code}
+                        </code>
+                        <Badge
+                          variant={
+                            cert.status === "valid"
+                              ? "success"
+                              : cert.status === "pending_approval"
+                              ? "warning"
+                              : "danger"
+                          }
+                        >
+                          {cert.status}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-1">
+                        {cert.recipient_name} — {cert.program_title} (Issued {cert.issue_date})
+                      </p>
+                    </div>
+                    <div className="flex gap-2">
+                      <a href={`/verify/${cert.certificate_code}`} target="_blank" rel="noreferrer">
+                        <Button size="sm" variant="outline">Verify Page</Button>
+                      </a>
+                      {cert.status === "pending_approval" && (
+                        <Button
+                          size="sm"
+                          variant="cyan"
+                          onClick={() =>
+                            runAction(
+                              "/api/admin/certificates",
+                              "POST",
+                              { action: "approve", certificateId: cert.id },
+                              "Certificate Approved"
+                            )
+                          }
+                        >
+                          Approve
+                        </Button>
+                      )}
+                      {cert.status !== "revoked" && (
+                        <Button
+                          size="sm"
+                          variant="danger"
+                          onClick={() =>
+                            runAction(
+                              "/api/admin/certificates",
+                              "POST",
+                              {
+                                action: "revoke",
+                                certificateId: cert.id,
+                                reason: "Revoked by Admin inspection",
+                              },
+                              "Certificate Revoked"
+                            )
+                          }
+                        >
+                          Revoke
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </Card>
+
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg flex items-center gap-2">
+                  <Camera className="h-5 w-5 text-violet-600" />
+                  Camera Assessment Integrity Reviews
+                </h3>
+                {data.cameraVerifications.length === 0 ? (
+                  <EmptyState
+                    title="No camera assessment logs yet"
+                    description="Final exam camera verifications and flagged integrity events appear here."
+                  />
+                ) : (
+                  data.cameraVerifications.map((cv) => (
+                    <div
+                      key={cv.id}
+                      className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-slate-200 dark:border-slate-800 p-4"
+                    >
+                      <div className="flex items-center gap-3">
+                        {cv.snapshot_url && (
+                          <img
+                            src={cv.snapshot_url}
+                            alt="Verification snapshot"
+                            className="h-12 w-16 rounded-lg object-cover border"
+                          />
+                        )}
+                        <div>
+                          <p className="font-bold text-sm">
+                            {cv.student_name} — {cv.exam_title}
+                          </p>
+                          <p className="text-xs text-slate-500">
+                            Method: {cv.verification_method} • Interruptions: {cv.interruption_count} •{" "}
+                            {cv.flag_reason || "Clean session"}
+                          </p>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <Badge variant={cv.flagged ? "warning" : "success"}>
+                          {cv.review_status}
+                        </Badge>
+                        {cv.review_status === "pending" && (
+                          <>
+                            <Button
+                              size="sm"
+                              variant="cyan"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/operations",
+                                  "PATCH",
+                                  {
+                                    action: "review_camera",
+                                    verificationId: cv.id,
+                                    reviewStatus: "cleared",
+                                  },
+                                  "Assessment Cleared"
+                                )
+                              }
+                            >
+                              Clear
+                            </Button>
+                            <Button
+                              size="sm"
+                              variant="danger"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/operations",
+                                  "PATCH",
+                                  {
+                                    action: "review_camera",
+                                    verificationId: cv.id,
+                                    reviewStatus: "rejected",
+                                  },
+                                  "Attempt Rejected"
+                                )
+                              }
+                            >
+                              Reject
+                            </Button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))
+                )}
+              </Card>
+            </div>
+          )}
+
+          {/* HOMEPAGE CMS */}
+          {tab === "cms" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">Homepage Hero & Announcement Text</h3>
+                <div>
+                  <label className="text-xs font-semibold">Hero Headline</label>
+                  <Input
+                    value={heroForm.heroHeadline}
+                    onChange={(e) => setHeroForm({ ...heroForm, heroHeadline: e.target.value })}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold">Hero Description</label>
+                  <Textarea
+                    value={heroForm.heroDescription}
+                    onChange={(e) => setHeroForm({ ...heroForm, heroDescription: e.target.value })}
+                    className="mt-1"
+                  />
+                </div>
+                <div>
+                  <label className="text-xs font-semibold">Announcement Banner</label>
+                  <Input
+                    value={heroForm.announcementBanner}
+                    onChange={(e) =>
+                      setHeroForm({ ...heroForm, announcementBanner: e.target.value })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <Button
+                  onClick={() =>
+                    runAction(
+                      "/api/admin/homepage",
+                      "PUT",
+                      {
+                        sectionKey: "brand",
+                        content: {
+                          name: "SKILLORA",
+                          tagline: "Learn Skills. Build Careers. Shape Your Future.",
+                          ...heroForm,
+                        },
+                      },
+                      "Homepage Brand Text Updated"
+                    )
+                  }
+                >
+                  Save Hero & Banner
+                </Button>
+              </Card>
+
+              <Card className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-lg">
+                      Leadership Profile Blocks ({leadersForm.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Edit existing blocks, upload photos from device or internet, or add new blocks to showcase on the homepage.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setLeadersForm([
+                        ...leadersForm,
+                        {
+                          id: `leader-${Date.now()}`,
+                          roleTitle: "Team Lead",
+                          name: "",
+                          bio: "",
+                          imageUrl: "",
+                        },
+                      ])
+                    }
+                  >
+                    <Plus className="h-4 w-4" /> Add Block
+                  </Button>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                  {leadersForm.map((leader, idx) => (
+                    <div
+                      key={leader.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+                    >
+                      <div className="flex items-center justify-between">
+                        <Badge variant="purple">Block #{idx + 1}: {leader.roleTitle || "New Block"}</Badge>
+                        {leadersForm.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setLeadersForm(leadersForm.filter((_, i) => i !== idx))
+                            }
+                            className="inline-flex items-center gap-1 text-xs text-rose-500 hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Remove
+                          </button>
+                        )}
+                      </div>
+                      <Input
+                        placeholder="Role Title"
+                        value={leader.roleTitle}
+                        onChange={(e) => {
+                          const copy = [...leadersForm];
+                          copy[idx] = { ...copy[idx], roleTitle: e.target.value };
+                          setLeadersForm(copy);
+                        }}
+                      />
+                      <Input
+                        placeholder="Full Name"
+                        value={leader.name}
+                        onChange={(e) => {
+                          const copy = [...leadersForm];
+                          copy[idx] = { ...copy[idx], name: e.target.value };
+                          setLeadersForm(copy);
+                        }}
+                      />
+                      <ImageUploader
+                        label="Leader Photo"
+                        value={leader.imageUrl}
+                        onChange={(url) => {
+                          const copy = [...leadersForm];
+                          copy[idx] = { ...copy[idx], imageUrl: url };
+                          setLeadersForm(copy);
+                        }}
+                        fallbackSeed={leader.name || `Leader ${idx + 1}`}
+                        rounded="xl"
+                      />
+                      <Textarea
+                        placeholder="Short bio"
+                        value={leader.bio}
+                        onChange={(e) => {
+                          const copy = [...leadersForm];
+                          copy[idx] = { ...copy[idx], bio: e.target.value };
+                          setLeadersForm(copy);
+                        }}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <Button
+                  onClick={() =>
+                    runAction(
+                      "/api/admin/homepage",
+                      "PUT",
+                      { sectionKey: "leadership", content: leadersForm },
+                      "Leadership Profiles Saved"
+                    )
+                  }
+                >
+                  Save All Leadership Blocks
+                </Button>
+              </Card>
+
+              <Card className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <div>
+                    <h3 className="font-bold text-lg">
+                      Homepage Showcase & Gallery Images ({galleryForm.length})
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Upload workshop, internship, event, or achievement images to showcase in the Skillora Homepage Gallery.
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      setGalleryForm([
+                        ...galleryForm,
+                        {
+                          id: `gal-${Date.now()}`,
+                          title: "",
+                          category: "Events",
+                          imageUrl: "",
+                          caption: "",
+                        },
+                      ])
+                    }
+                  >
+                    <Plus className="h-4 w-4" /> Add Showcase Image
+                  </Button>
+                </div>
+
+                {galleryForm.length === 0 ? (
+                  <EmptyState
+                    title="No showcase images yet"
+                    description="Click '+ Add Showcase Image' to upload local photos or paste image links from the internet."
+                  />
+                ) : (
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {galleryForm.map((item, idx) => (
+                      <div
+                        key={item.id}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <Badge variant="cyan">Showcase #{idx + 1}</Badge>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setGalleryForm(galleryForm.filter((_, i) => i !== idx))
+                            }
+                            className="inline-flex items-center gap-1 text-xs text-rose-500 hover:underline cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" /> Remove
+                          </button>
+                        </div>
+                        <Input
+                          placeholder="Image Title (e.g. Summer Hackathon Demo Day)"
+                          value={item.title}
+                          onChange={(e) => {
+                            const copy = [...galleryForm];
+                            copy[idx] = { ...copy[idx], title: e.target.value };
+                            setGalleryForm(copy);
+                          }}
+                        />
+                        <Select
+                          value={item.category}
+                          onChange={(e) => {
+                            const copy = [...galleryForm];
+                            copy[idx] = {
+                              ...copy[idx],
+                              category: e.target.value as HomepageGalleryItem["category"],
+                            };
+                            setGalleryForm(copy);
+                          }}
+                        >
+                          <option value="Workshops">Workshops</option>
+                          <option value="Internships">Internships</option>
+                          <option value="Student Activities">Student Activities</option>
+                          <option value="Events">Events</option>
+                          <option value="Guest Lectures">Guest Lectures</option>
+                          <option value="Achievements">Achievements</option>
+                        </Select>
+                        <ImageUploader
+                          label="Showcase Image"
+                          value={item.imageUrl}
+                          onChange={(url) => {
+                            const copy = [...galleryForm];
+                            copy[idx] = { ...copy[idx], imageUrl: url };
+                            setGalleryForm(copy);
+                          }}
+                          fallbackSeed={item.title || `Showcase ${idx + 1}`}
+                          rounded="xl"
+                        />
+                        <Input
+                          placeholder="Short caption..."
+                          value={item.caption}
+                          onChange={(e) => {
+                            const copy = [...galleryForm];
+                            copy[idx] = { ...copy[idx], caption: e.target.value };
+                            setGalleryForm(copy);
+                          }}
+                        />
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                <Button
+                  onClick={() =>
+                    runAction(
+                      "/api/admin/homepage",
+                      "PUT",
+                      { sectionKey: "gallery", content: galleryForm },
+                      "Homepage Showcase Gallery Updated"
+                    )
+                  }
+                >
+                  Save Homepage Showcase Gallery
+                </Button>
+              </Card>
+            </div>
+          )}
+
+          {/* COLLEGES, EMAILS & AUDIT LOGS */}
+          {tab === "operations" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <h3 className="font-bold text-lg">College Partnerships & Batch Management</h3>
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+                  <Input
+                    placeholder="College Name"
+                    value={newCollege.collegeName}
+                    onChange={(e) => setNewCollege({ ...newCollege, collegeName: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Contact Person"
+                    value={newCollege.contactPerson}
+                    onChange={(e) => setNewCollege({ ...newCollege, contactPerson: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Contact Email"
+                    value={newCollege.contactEmail}
+                    onChange={(e) => setNewCollege({ ...newCollege, contactEmail: e.target.value })}
+                  />
+                  <Input
+                    placeholder="Batch Name"
+                    value={newCollege.batchName}
+                    onChange={(e) => setNewCollege({ ...newCollege, batchName: e.target.value })}
+                  />
+                </div>
+                <Button
+                  size="sm"
+                  onClick={() =>
+                    runAction(
+                      "/api/admin/operations",
+                      "POST",
+                      newCollege,
+                      "College Partnership Added"
+                    )
+                  }
+                >
+                  Add College Partnership
+                </Button>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2">
+                  {data.collegePartnerships.map((cp) => (
+                    <div
+                      key={cp.id}
+                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 text-xs space-y-1"
+                    >
+                      <p className="font-bold text-sm">{cp.college_name}</p>
+                      <p className="text-slate-500">
+                        {cp.city}, {cp.state} • Batch: {cp.batch_name}
+                      </p>
+                      <p>
+                        {cp.student_count} students • {cp.course_title || "Custom Track"}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              <Card className="p-6 space-y-3">
+                <div className="flex items-center justify-between">
+                  <h3 className="font-bold text-lg flex items-center gap-2">
+                    <Mail className="h-5 w-5 text-cyan-500" /> Email Delivery Logs
+                  </h3>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() =>
+                      runAction("/api/admin/reports", "POST", {}, "Retried Failed Emails")
+                    }
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" /> Retry Failed
+                  </Button>
+                </div>
+                <div className="space-y-2 max-h-60 overflow-y-auto">
+                  {data.emailLogs.map((el) => (
+                    <div
+                      key={el.id}
+                      className="flex items-center justify-between text-xs rounded-lg bg-slate-50 dark:bg-slate-800/50 p-2.5"
+                    >
+                      <div>
+                        <p className="font-semibold">{el.recipient_email} — {el.subject}</p>
+                        <p className="text-slate-500">{el.provider} • {formatDate(el.created_at)}</p>
+                      </div>
+                      <Badge variant={el.status === "sent" ? "success" : "warning"}>
+                        {el.status}
+                      </Badge>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+
+              <Card className="p-6 space-y-3">
+                <h3 className="font-bold text-lg">Security & Admin Audit Logs</h3>
+                <div className="space-y-2 max-h-64 overflow-y-auto">
+                  {data.auditLogs.map((al) => (
+                    <div
+                      key={al.id}
+                      className="flex items-center justify-between text-xs border-b border-slate-100 dark:border-slate-800 pb-2"
+                    >
+                      <div>
+                        <code className="font-mono font-bold text-violet-700 dark:text-cyan-400">
+                          {al.action}
+                        </code>{" "}
+                        <span>
+                          on {al.entity_type} by {al.actor_name || "System"} ({al.actor_role || "system"})
+                        </span>
+                      </div>
+                      <span className="text-slate-400">{formatDate(al.created_at)}</span>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            </div>
+          )}
+        </div>
+      ) : null}
+
+      <ConfirmDialog
+        open={Boolean(confirmSuspend)}
+        title={
+          confirmSuspend?.nextStatus === "suspended"
+            ? `Suspend ${confirmSuspend?.name}?`
+            : `Activate ${confirmSuspend?.name}?`
+        }
+        description="This immediately updates server-side session authorization and is recorded in the Admin audit log."
+        confirmLabel={
+          confirmSuspend?.nextStatus === "suspended" ? "Suspend Account" : "Activate Account"
+        }
+        onCancel={() => setConfirmSuspend(null)}
+        onConfirm={async () => {
+          if (!confirmSuspend) return;
+          await runAction(
+            "/api/admin/users",
+            "PATCH",
+            { userId: confirmSuspend.id, status: confirmSuspend.nextStatus },
+            "Account Status Updated"
+          );
+          setConfirmSuspend(null);
+        }}
+      />
+    </PortalShell>
+  );
+}

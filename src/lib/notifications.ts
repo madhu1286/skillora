@@ -1,0 +1,148 @@
+import nodemailer from "nodemailer";
+import { Resend } from "resend";
+import { query } from "@/lib/db";
+
+export async function createNotification(params: {
+  userId: string;
+  title: string;
+  message: string;
+  type?: string;
+  linkUrl?: string;
+}): Promise<void> {
+  await query(
+    `INSERT INTO notifications (user_id, title, message, type, link_url)
+     VALUES ($1, $2, $3, $4, $5)`,
+    [
+      params.userId,
+      params.title,
+      params.message,
+      params.type ?? "info",
+      params.linkUrl ?? null,
+    ]
+  );
+}
+
+export interface EmailAttachment {
+  filename: string;
+  content: Buffer;
+  contentType?: string;
+}
+
+export async function sendEmail(params: {
+  to: string;
+  subject: string;
+  html: string;
+  templateName: string;
+  attachments?: EmailAttachment[];
+  payload?: Record<string, unknown>;
+}): Promise<{ status: "sent" | "failed" | "queued_no_credentials"; provider: string }> {
+  const fromAddress = process.env.EMAIL_FROM || "Skillora <noreply@skillora.edu>";
+  let provider: "resend" | "gmail" | "local_queue" = "local_queue";
+  let status: "sent" | "failed" | "queued_no_credentials" = "queued_no_credentials";
+  let errorMessage: string | null = null;
+
+  try {
+    if (process.env.RESEND_API_KEY) {
+      provider = "resend";
+      const resend = new Resend(process.env.RESEND_API_KEY);
+      const result = await resend.emails.send({
+        from: fromAddress,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        attachments: params.attachments?.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+        })),
+      });
+      if (result.error) {
+        status = "failed";
+        errorMessage = result.error.message;
+      } else {
+        status = "sent";
+      }
+    } else if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+      provider = "gmail";
+      const transporter = nodemailer.createTransport({
+        service: "gmail",
+        auth: {
+          user: process.env.GMAIL_USER,
+          pass: process.env.GMAIL_APP_PASSWORD,
+        },
+      });
+      await transporter.sendMail({
+        from: process.env.GMAIL_USER,
+        to: params.to,
+        subject: params.subject,
+        html: params.html,
+        attachments: params.attachments?.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+          contentType: a.contentType ?? "application/pdf",
+        })),
+      });
+      status = "sent";
+    } else {
+      provider = "local_queue";
+      status = "queued_no_credentials";
+      errorMessage =
+        "No RESEND_API_KEY or GMAIL_USER/GMAIL_APP_PASSWORD configured in .env.local; email logged locally.";
+    }
+  } catch (err) {
+    status = "failed";
+    errorMessage = err instanceof Error ? err.message : "Email send failed";
+  }
+
+  await query(
+    `INSERT INTO email_logs (recipient_email, subject, template_name, provider, status, error_message, payload, sent_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb, $8)`,
+    [
+      params.to,
+      params.subject,
+      params.templateName,
+      provider,
+      status,
+      errorMessage,
+      JSON.stringify({
+        ...(params.payload ?? {}),
+        htmlPreview: params.html.slice(0, 500),
+      }),
+      status === "sent" ? new Date().toISOString() : null,
+    ]
+  );
+
+  return { status, provider };
+}
+
+export async function retryFailedEmails(): Promise<{ retried: number; sent: number }> {
+  const res = await query<{
+    id: string;
+    recipient_email: string;
+    subject: string;
+    template_name: string;
+    payload: { htmlPreview?: string };
+  }>(
+    `SELECT id, recipient_email, subject, template_name, payload
+     FROM email_logs
+     WHERE status = 'failed' AND retry_count < 3
+     ORDER BY created_at ASC
+     LIMIT 20`
+  );
+
+  let sent = 0;
+  for (const row of res.rows) {
+    const outcome = await sendEmail({
+      to: row.recipient_email,
+      subject: row.subject,
+      html: row.payload?.htmlPreview || `<p>${row.subject}</p>`,
+      templateName: `${row.template_name}_retry`,
+    });
+    await query(
+      `UPDATE email_logs SET retry_count = retry_count + 1 WHERE id = $1`,
+      [row.id]
+    );
+    if (outcome.status === "sent") sent += 1;
+  }
+
+  return { retried: res.rows.length, sent };
+}
