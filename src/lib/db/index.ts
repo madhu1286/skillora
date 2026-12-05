@@ -19,11 +19,19 @@ const globalForDb = globalThis as unknown as {
 
 function createDriver(): DbDriver {
   if (process.env.DATABASE_URL) {
+    // Supabase session pooler (:5432) caps total clients at ~15 across all serverless lambdas
+    // and throws EMAXCONNSESSION under load. Use Supavisor transaction mode (:6543) instead.
+    const connectionString = process.env.DATABASE_URL.replace(
+      ".pooler.supabase.com:5432/",
+      ".pooler.supabase.com:6543/"
+    );
     const pool = new Pool({
-      connectionString: process.env.DATABASE_URL,
-      max: 5,
+      connectionString,
+      max: process.env.VERCEL === "1" ? 2 : 5,
+      idleTimeoutMillis: 3000,
+      allowExitOnIdle: true,
       connectionTimeoutMillis: 10000,
-      ssl: process.env.DATABASE_URL.includes("supabase")
+      ssl: connectionString.includes("supabase")
         ? { rejectUnauthorized: false }
         : undefined,
     });
