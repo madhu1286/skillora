@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { PGlite } from "@electric-sql/pglite";
 import { Pool } from "pg";
 
 export interface QueryResult<T = Record<string, unknown>> {
@@ -22,6 +21,8 @@ function createDriver(): DbDriver {
   if (process.env.DATABASE_URL) {
     const pool = new Pool({
       connectionString: process.env.DATABASE_URL,
+      max: 5,
+      connectionTimeoutMillis: 10000,
       ssl: process.env.DATABASE_URL.includes("supabase")
         ? { rejectUnauthorized: false }
         : undefined,
@@ -37,19 +38,37 @@ function createDriver(): DbDriver {
     };
   }
 
+  if (process.env.VERCEL === "1") {
+    throw new Error(
+      "DATABASE_URL environment variable is not set in Vercel Project Settings."
+    );
+  }
+
   const useMemory = process.env.SKILLORA_TEST_DB === "memory";
   const dataDir = path.join(process.cwd(), "data", "skillora-pg");
-  if (!useMemory) {
-    fs.mkdirSync(dataDir, { recursive: true });
-  }
-  const client = useMemory ? new PGlite() : new PGlite(dataDir);
+  let clientPromise: Promise<import("@electric-sql/pglite").PGlite> | null = null;
+
+  const getPglite = async () => {
+    if (!clientPromise) {
+      clientPromise = (async () => {
+        const { PGlite } = await import("@electric-sql/pglite");
+        if (!useMemory) {
+          fs.mkdirSync(dataDir, { recursive: true });
+        }
+        return useMemory ? new PGlite() : new PGlite(dataDir);
+      })();
+    }
+    return clientPromise;
+  };
 
   return {
     async query<T>(sql: string, params: unknown[] = []): Promise<QueryResult<T>> {
+      const client = await getPglite();
       const res = await client.query<T>(sql, params);
       return { rows: res.rows, rowCount: res.affectedRows ?? res.rows.length };
     },
     async exec(sql: string): Promise<void> {
+      const client = await getPglite();
       await client.exec(sql);
     },
   };
@@ -66,6 +85,18 @@ export async function ensureDatabaseReady(): Promise<void> {
   if (!globalForDb.__skilloraBootstrapPromise) {
     globalForDb.__skilloraBootstrapPromise = (async () => {
       const driver = getDriver();
+
+      // In production / Supabase, skip re-reading & re-executing 001_init.sql on every cold start
+      // once the core tables already exist.
+      if (process.env.DATABASE_URL) {
+        const existingSchema = await driver.query<{ tbl: string | null }>(
+          `SELECT to_regclass('public.users')::text AS tbl`
+        );
+        if (existingSchema.rows[0]?.tbl) {
+          return;
+        }
+      }
+
       const migrationPath = path.join(
         process.cwd(),
         "database",

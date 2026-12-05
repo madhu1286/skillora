@@ -81,6 +81,13 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    if (process.env.VERCEL === "1") {
+      return NextResponse.json(
+        { error: "Supabase Storage upload failed. Check NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel." },
+        { status: 500 }
+      );
+    }
+
     const uploadDir = path.join(process.cwd(), "storage", "uploads");
     fs.mkdirSync(uploadDir, { recursive: true });
     fs.writeFileSync(path.join(uploadDir, fileName), buffer);

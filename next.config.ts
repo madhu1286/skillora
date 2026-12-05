@@ -9,7 +9,7 @@ const nextConfig: NextConfig = {
     "nodemailer",
   ],
   outputFileTracingIncludes: {
-    "/*": [
+    "/**": [
       "./database/migrations/**/*",
       "./node_modules/pdfkit/js/data/**/*",
     ],
