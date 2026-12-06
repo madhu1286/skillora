@@ -19,6 +19,7 @@ import {
   Palette,
   Plus,
   RefreshCw,
+  Search,
   Shield,
   Trash2,
   Users,
@@ -68,6 +69,7 @@ interface AdminData {
     full_name: string;
     role: string;
     status: string;
+    phone?: string | null;
     college_name?: string;
     skill_points?: number;
     institution_name?: string | null;
@@ -216,6 +218,9 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
   const { toast } = useToast();
   const { mode, activePresetId, fontId, fontScale, setStudioOpen } = useTheme();
   const [tab, setTab] = useState("overview");
+  const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
+  const [userStatusFilter, setUserStatusFilter] = useState<string>("all");
+  const [userSearch, setUserSearch] = useState<string>("");
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -623,22 +628,125 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                 </div>
               </Card>
 
+              <Card className="p-5 space-y-4">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+                  <div className="flex flex-wrap gap-2">
+                    {(
+                      [
+                        { id: "all", label: "All Users" },
+                        { id: "student", label: "Student" },
+                        { id: "faculty", label: "Faculty" },
+                        { id: "mentor", label: "Mentor" },
+                        { id: "staff", label: "Staff" },
+                        { id: "admin", label: "Admin" },
+                      ] as const
+                    ).map((roleOpt) => {
+                      const count =
+                        roleOpt.id === "all"
+                          ? data.users.length
+                          : data.users.filter((u) => u.role === roleOpt.id).length;
+                      const active = userRoleFilter === roleOpt.id;
+                      return (
+                        <button
+                          key={roleOpt.id}
+                          type="button"
+                          onClick={() => setUserRoleFilter(roleOpt.id)}
+                          className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold border transition-all cursor-pointer ${
+                            active
+                              ? "bg-[var(--primary)] text-[var(--primary-foreground)] border-[var(--primary)] shadow-sm"
+                              : "border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)]/60"
+                          }`}
+                        >
+                          <span>{roleOpt.label}</span>
+                          <span
+                            className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${
+                              active
+                                ? "bg-white/20 text-white"
+                                : "bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                            }`}
+                          >
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <div className="relative">
+                      <Search className="h-3.5 w-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <Input
+                        placeholder="Search name, email, phone..."
+                        value={userSearch}
+                        onChange={(e) => setUserSearch(e.target.value)}
+                        className="pl-8 h-9 w-full sm:w-56 text-xs"
+                      />
+                    </div>
+                    <Select
+                      value={userStatusFilter}
+                      onChange={(e) => setUserStatusFilter(e.target.value)}
+                      className="h-9 w-full sm:w-44 text-xs"
+                    >
+                      <option value="all">All Statuses</option>
+                      <option value="active">Active</option>
+                      <option value="pending_verification">Pending Verification</option>
+                      <option value="suspended">Suspended</option>
+                    </Select>
+                  </div>
+                </div>
+              </Card>
+
               <Card className="overflow-x-auto">
                 <table className="w-full text-sm">
                   <thead className="bg-slate-50 dark:bg-slate-800/60 text-left text-xs uppercase text-slate-500">
                     <tr>
                       <th className="p-4">Name</th>
-                      <th className="p-4">Email</th>
+                      <th className="p-4">Email &amp; Details</th>
                       <th className="p-4">Role</th>
                       <th className="p-4">Status</th>
                       <th className="p-4">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {data.users.map((u) => (
+                    {(() => {
+                      const q = userSearch.trim().toLowerCase();
+                      const filteredUsers = data.users.filter((u) => {
+                        if (userRoleFilter !== "all" && u.role !== userRoleFilter) {
+                          return false;
+                        }
+                        if (userStatusFilter !== "all" && u.status !== userStatusFilter) {
+                          return false;
+                        }
+                        if (q) {
+                          const hay = `${u.full_name} ${u.email} ${u.phone || ""} ${u.college_name || ""} ${u.institution_name || ""}`.toLowerCase();
+                          if (!hay.includes(q)) return false;
+                        }
+                        return true;
+                      });
+
+                      if (filteredUsers.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={5} className="p-8 text-center text-xs text-slate-500">
+                              No {userRoleFilter === "all" ? "" : `${userRoleFilter} `}users match the current filter.
+                            </td>
+                          </tr>
+                        );
+                      }
+
+                      return filteredUsers.map((u) => (
                       <tr key={u.id}>
                         <td className="p-4 font-semibold">{u.full_name}</td>
-                        <td className="p-4 text-slate-500">{u.email}</td>
+                        <td className="p-4 text-slate-500">
+                          <div>{u.email}</div>
+                          {(u.phone || u.college_name || u.institution_name) && (
+                            <div className="text-[11px] text-slate-400 mt-0.5">
+                              {[u.phone, u.college_name || u.institution_name]
+                                .filter(Boolean)
+                                .join(" • ")}
+                            </div>
+                          )}
+                        </td>
                         <td className="p-4">
                           <Select
                             value={u.role}
@@ -744,7 +852,8 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           )}
                         </td>
                       </tr>
-                    ))}
+                    ));
+                    })()}
                   </tbody>
                 </table>
               </Card>
