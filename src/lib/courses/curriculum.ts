@@ -3,10 +3,15 @@ import { ensureCourseCurriculumColumns, query, queryOne } from "@/lib/db";
 
 export const quizQuestionInputSchema = z.object({
   id: z.string().uuid().optional(),
+  questionType: z.enum(["quiz", "text", "programming"]).default("quiz"),
   questionText: z.string().min(3),
-  options: z.array(z.string().min(1)).length(4),
-  correctOptionIndex: z.number().int().min(0).max(3),
-  explanation: z.string().default("Review the module lessons for this concept."),
+  options: z.array(z.string()).default([]),
+  correctOptionIndex: z.number().int().min(0).max(3).default(0),
+  programmingLanguage: z.string().optional().nullable(),
+  starterCode: z.string().optional().nullable(),
+  expectedKeywords: z.array(z.string()).default([]),
+  referenceAnswer: z.string().optional().nullable(),
+  explanation: z.string().default("Review the course lessons for this concept."),
   difficulty: z.enum(["easy", "medium", "hard"]).default("medium"),
 });
 
@@ -50,6 +55,7 @@ export const moduleInputSchema = z.object({
 export const curriculumPayloadSchema = z.object({
   moduleCount: z.number().int().min(0).max(50).optional(),
   modules: z.array(moduleInputSchema).default([]),
+  finalAssessment: moduleQuizInputSchema.optional().nullable(),
   finalAssignment: moduleAssignmentInputSchema.optional().nullable(),
 });
 
@@ -60,6 +66,7 @@ export type CurriculumPayload = z.infer<typeof curriculumPayloadSchema>;
  */
 export function buildDefaultModuleQuizQuestions(moduleTitle: string): z.infer<typeof quizQuestionInputSchema>[] {
   return Array.from({ length: 10 }, (_, idx) => ({
+    questionType: "quiz" as const,
     questionText: `${moduleTitle} — Check ${idx + 1}: Which practice best demonstrates mastery of this module topic?`,
     options: [
       `Follow the core workflow covered in ${moduleTitle}`,
@@ -68,9 +75,75 @@ export function buildDefaultModuleQuizQuestions(moduleTitle: string): z.infer<ty
       "Ignore error handling and edge cases",
     ],
     correctOptionIndex: 0,
+    expectedKeywords: [],
     explanation: `Reviewing and applying the core ${moduleTitle} workflow ensures reliable results.`,
     difficulty: idx < 4 ? "easy" : idx < 8 ? "medium" : "hard",
   }));
+}
+
+/**
+ * Generates 15 to 20 course-wide final assessment questions across Quiz, Text-Based, Programming, or Mixed formats.
+ */
+export function buildDefaultFinalAssessmentQuestions(
+  courseTitle: string,
+  count = 15,
+  mode: "quiz" | "text" | "programming" | "mixed" = "quiz"
+): z.infer<typeof quizQuestionInputSchema>[] {
+  const safeCount = Math.max(15, Math.min(20, count));
+  return Array.from({ length: safeCount }, (_, idx) => {
+    const qType: "quiz" | "text" | "programming" =
+      mode === "mixed"
+        ? idx % 3 === 0
+          ? "quiz"
+          : idx % 3 === 1
+            ? "text"
+            : "programming"
+        : mode;
+
+    if (qType === "programming") {
+      return {
+        questionType: "programming" as const,
+        questionText: `${courseTitle} Final Coding Challenge ${idx + 1}: Write a function solveChallenge(input) that validates the input and returns the processed output.`,
+        options: [],
+        correctOptionIndex: 0,
+        programmingLanguage: "javascript",
+        starterCode: `function solveChallenge(input) {\n  // Write your solution for ${courseTitle}\n  return input;\n}`,
+        expectedKeywords: ["function", "return"],
+        referenceAnswer: `function solveChallenge(input) {\n  if (!input) return null;\n  return input;\n}`,
+        explanation: "Ensure edge-case validation and a clean return value.",
+        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      };
+    }
+
+    if (qType === "text") {
+      return {
+        questionType: "text" as const,
+        questionText: `${courseTitle} Final Written Question ${idx + 1}: Explain the key architecture decision, trade-offs, and validation steps you would apply in a real project.`,
+        options: [],
+        correctOptionIndex: 0,
+        expectedKeywords: ["validation", "error", "design"],
+        referenceAnswer:
+          "Describe input validation, clear architecture boundaries, error handling, and verification.",
+        explanation: "Highlight architectural clarity, edge cases, and verification.",
+        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      };
+    }
+
+    return {
+      questionType: "quiz" as const,
+      questionText: `${courseTitle} Final Assessment Q${idx + 1}: Which engineering choice reflects best practices taught across the course modules?`,
+      options: [
+        `Validate inputs cleanly and apply the modular pattern from ${courseTitle}`,
+        "Bypass tests and ignore error states in production",
+        "Expose database credentials in client-side components",
+        "Skip code review and deploy without schema checks",
+      ],
+      correctOptionIndex: 0,
+      expectedKeywords: [],
+      explanation: `Consistent validation and modular structure from ${courseTitle} prevents production issues.`,
+      difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+    };
+  });
 }
 
 export async function getCourseCurriculum(courseId: string) {
@@ -155,12 +228,19 @@ export async function getCourseCurriculum(courseId: string) {
           id: string;
           exam_id: string;
           difficulty: "easy" | "medium" | "hard";
+          question_type: string | null;
           question_text: string;
           options: string[] | string;
           correct_option_index: number;
+          programming_language: string | null;
+          starter_code: string | null;
+          expected_keywords: string[] | string | null;
+          reference_answer: string | null;
           explanation: string;
         }>(
-          `SELECT id, exam_id, difficulty, question_text, options, correct_option_index, explanation
+          `SELECT id, exam_id, difficulty, COALESCE(question_type, 'quiz') AS question_type,
+                  question_text, options, correct_option_index,
+                  programming_language, starter_code, expected_keywords, reference_answer, explanation
            FROM questions
            WHERE exam_id = ANY($1::uuid[])
            ORDER BY created_at ASC`,
@@ -196,9 +276,16 @@ export async function getCourseCurriculum(courseId: string) {
             .filter((q) => q.exam_id === exam.id)
             .map((q) => ({
               id: q.id,
+              questionType: (q.question_type || "quiz") as "quiz" | "text" | "programming",
               questionText: q.question_text,
-              options: Array.isArray(q.options) ? q.options : JSON.parse(String(q.options)),
+              options: Array.isArray(q.options) ? q.options : JSON.parse(String(q.options || "[]")),
               correctOptionIndex: q.correct_option_index,
+              programmingLanguage: q.programming_language || "javascript",
+              starterCode: q.starter_code || "",
+              expectedKeywords: Array.isArray(q.expected_keywords)
+                ? q.expected_keywords
+                : JSON.parse(String(q.expected_keywords || "[]")),
+              referenceAnswer: q.reference_answer || "",
               explanation: q.explanation,
               difficulty: q.difficulty,
             })),
@@ -228,6 +315,7 @@ export async function getCourseCurriculum(courseId: string) {
   });
 
   const finalAssignRow = assignmentsRes.rows.find((a) => a.module_id === null);
+  const finalExamRow = examsRes.rows.find((e) => e.is_final_exam);
 
   return {
     courseId: course.id,
@@ -235,6 +323,32 @@ export async function getCourseCurriculum(courseId: string) {
     courseCode: course.course_code,
     moduleCount: Math.max(course.module_count || 0, modules.length),
     modules,
+    finalAssessment: finalExamRow
+      ? {
+          id: finalExamRow.id,
+          title: finalExamRow.title,
+          description: finalExamRow.description || "",
+          passPercentage: Number(finalExamRow.pass_percentage || 75),
+          durationMinutes: finalExamRow.duration_minutes || 45,
+          questions: questionsRes.rows
+            .filter((q) => q.exam_id === finalExamRow.id)
+            .map((q) => ({
+              id: q.id,
+              questionType: (q.question_type || "quiz") as "quiz" | "text" | "programming",
+              questionText: q.question_text,
+              options: Array.isArray(q.options) ? q.options : JSON.parse(String(q.options || "[]")),
+              correctOptionIndex: q.correct_option_index,
+              programmingLanguage: q.programming_language || "javascript",
+              starterCode: q.starter_code || "",
+              expectedKeywords: Array.isArray(q.expected_keywords)
+                ? q.expected_keywords
+                : JSON.parse(String(q.expected_keywords || "[]")),
+              referenceAnswer: q.reference_answer || "",
+              explanation: q.explanation,
+              difficulty: q.difficulty,
+            })),
+        }
+      : null,
     finalAssignment: finalAssignRow
       ? {
           id: finalAssignRow.id,
@@ -245,6 +359,35 @@ export async function getCourseCurriculum(courseId: string) {
         }
       : null,
   };
+}
+
+async function replaceExamQuestions(
+  examId: string,
+  questions: z.infer<typeof quizQuestionInputSchema>[]
+) {
+  await query(`DELETE FROM questions WHERE exam_id = $1`, [examId]);
+  for (const q of questions) {
+    await query(
+      `INSERT INTO questions (
+         exam_id, difficulty, question_type, question_text, options,
+         correct_option_index, programming_language, starter_code,
+         expected_keywords, reference_answer, explanation
+       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11)`,
+      [
+        examId,
+        q.difficulty,
+        q.questionType || "quiz",
+        q.questionText,
+        JSON.stringify(q.options || []),
+        q.correctOptionIndex ?? 0,
+        q.programmingLanguage || null,
+        q.starterCode || null,
+        JSON.stringify(q.expectedKeywords || []),
+        q.referenceAnswer || null,
+        q.explanation || "Review course content for details.",
+      ]
+    );
+  }
 }
 
 /**
@@ -440,21 +583,7 @@ export async function saveCourseCurriculum(
         }
       }
 
-      await query(`DELETE FROM questions WHERE exam_id = $1`, [examId]);
-      for (const q of mod.quiz.questions) {
-        await query(
-          `INSERT INTO questions (exam_id, difficulty, question_text, options, correct_option_index, explanation)
-           VALUES ($1, $2, $3, $4::jsonb, $5, $6)`,
-          [
-            examId,
-            q.difficulty,
-            q.questionText,
-            JSON.stringify(q.options),
-            q.correctOptionIndex,
-            q.explanation || "Review module content for details.",
-          ]
-        );
-      }
+      await replaceExamQuestions(examId, mod.quiz.questions);
     } else if (replaceMissing) {
       await query(
         `DELETE FROM main_examinations WHERE module_id = $1 AND course_id = $2 AND is_final_exam = FALSE`,
@@ -539,7 +668,85 @@ export async function saveCourseCurriculum(
     }
   }
 
-  // Save Final Course Assignment (module_id IS NULL)
+  // Save Course-Wide Final Assessment (15-20 questions: quiz, text, or programming; 75% pass bar)
+  if (payload.finalAssessment && payload.finalAssessment.questions.length > 0) {
+    let finalExamId: string | undefined;
+    if (payload.finalAssessment.id) {
+      const updatedFinalExam = await queryOne<{ id: string }>(
+        `UPDATE main_examinations
+         SET title = $1, description = $2, question_count = $3, duration_minutes = $4,
+             pass_percentage = $5, updated_at = NOW()
+         WHERE id = $6 AND course_id = $7 AND is_final_exam = TRUE
+         RETURNING id`,
+        [
+          payload.finalAssessment.title,
+          payload.finalAssessment.description ||
+            "Comprehensive 15-20 question final assessment (75% passing score required for certificate).",
+          payload.finalAssessment.questions.length,
+          payload.finalAssessment.durationMinutes || 45,
+          payload.finalAssessment.passPercentage || 75,
+          payload.finalAssessment.id,
+          courseId,
+        ]
+      );
+      finalExamId = updatedFinalExam?.id;
+    }
+
+    if (!finalExamId) {
+      const existingFinalExam = await queryOne<{ id: string }>(
+        `SELECT id FROM main_examinations WHERE course_id = $1 AND is_final_exam = TRUE LIMIT 1`,
+        [courseId]
+      );
+      if (existingFinalExam) {
+        await query(
+          `UPDATE main_examinations
+           SET title = $1, description = $2, question_count = $3, duration_minutes = $4,
+               pass_percentage = $5, updated_at = NOW()
+           WHERE id = $6`,
+          [
+            payload.finalAssessment.title,
+            payload.finalAssessment.description ||
+              "Comprehensive 15-20 question final assessment (75% passing score required for certificate).",
+            payload.finalAssessment.questions.length,
+            payload.finalAssessment.durationMinutes || 45,
+            payload.finalAssessment.passPercentage || 75,
+            existingFinalExam.id,
+          ]
+        );
+        finalExamId = existingFinalExam.id;
+      } else {
+        const insertedFinalExam = await queryOne<{ id: string }>(
+          `INSERT INTO main_examinations (
+             module_id, course_id, title, description, is_final_exam,
+             question_count, duration_minutes, pass_percentage
+           ) VALUES (NULL, $1, $2, $3, TRUE, $4, $5, $6)
+           RETURNING id`,
+          [
+            courseId,
+            payload.finalAssessment.title,
+            payload.finalAssessment.description ||
+              "Comprehensive 15-20 question final assessment (75% passing score required for certificate).",
+            payload.finalAssessment.questions.length,
+            payload.finalAssessment.durationMinutes || 45,
+            payload.finalAssessment.passPercentage || 75,
+          ]
+        );
+        finalExamId = insertedFinalExam!.id;
+      }
+    }
+
+    await replaceExamQuestions(finalExamId, payload.finalAssessment.questions);
+    // Avoid showing duplicate empty final assignments if this course uses the graded Final Assessment
+    if (replaceMissing && !payload.finalAssignment) {
+      await query(`DELETE FROM assignments WHERE course_id = $1 AND module_id IS NULL`, [courseId]);
+    }
+  } else if (replaceMissing) {
+    await query(`DELETE FROM main_examinations WHERE course_id = $1 AND is_final_exam = TRUE`, [
+      courseId,
+    ]);
+  }
+
+  // Save Final Course Assignment (module_id IS NULL) if explicitly provided
   if (payload.finalAssignment) {
     let finalId: string | undefined;
     if (payload.finalAssignment.id) {

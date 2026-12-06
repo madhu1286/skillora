@@ -106,10 +106,21 @@ export async function ensureDatabaseReady(): Promise<void> {
             ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
             ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
             ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
+            ALTER TABLE questions ADD COLUMN IF NOT EXISTS question_type TEXT NOT NULL DEFAULT 'quiz';
+            ALTER TABLE questions ADD COLUMN IF NOT EXISTS programming_language TEXT;
+            ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
+            ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
+            ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
             DO $$
             BEGIN
               ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
               ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$;
+            DO $$
+            BEGIN
+              ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_question_type_check;
+              ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
             EXCEPTION WHEN duplicate_object THEN NULL;
             END $$;
           `);
@@ -183,10 +194,21 @@ export async function ensureCourseCurriculumColumns(): Promise<void> {
   await execSql(`
     ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
+    ALTER TABLE questions ADD COLUMN IF NOT EXISTS question_type TEXT NOT NULL DEFAULT 'quiz';
+    ALTER TABLE questions ADD COLUMN IF NOT EXISTS programming_language TEXT;
+    ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
+    ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
+    ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
     DO $$
     BEGIN
       ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
       ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
+    DO $$
+    BEGIN
+      ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_question_type_check;
+      ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
     EXCEPTION WHEN duplicate_object THEN NULL;
     END $$;
   `);

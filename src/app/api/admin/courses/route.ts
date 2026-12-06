@@ -76,12 +76,13 @@ export async function POST(req: NextRequest) {
       ]
     );
 
-    if (d.modules.length > 0 || d.finalAssignment || moduleCount > 0) {
+    if (d.modules.length > 0 || d.finalAssessment || d.finalAssignment || moduleCount > 0) {
       await saveCourseCurriculum(
         row!.id,
         {
           moduleCount,
           modules: d.modules,
+          finalAssessment: d.finalAssessment ?? null,
           finalAssignment: d.finalAssignment ?? null,
         },
         admin.id,

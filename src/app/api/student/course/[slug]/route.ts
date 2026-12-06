@@ -98,8 +98,11 @@ export async function GET(
                   json_build_object(
                     'id', q.id,
                     'difficulty', q.difficulty,
+                    'question_type', COALESCE(q.question_type, 'quiz'),
                     'question_text', q.question_text,
-                    'options', q.options
+                    'options', q.options,
+                    'programming_language', q.programming_language,
+                    'starter_code', q.starter_code
                   )
                 ) AS questions
          FROM main_examinations ex

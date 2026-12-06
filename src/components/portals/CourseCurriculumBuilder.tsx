@@ -31,9 +31,14 @@ export interface CurriculumSubmodule {
 
 export interface CurriculumQuizQuestion {
   id?: string;
+  questionType?: "quiz" | "text" | "programming";
   questionText: string;
   options: [string, string, string, string];
   correctOptionIndex: number;
+  programmingLanguage?: string;
+  starterCode?: string;
+  expectedKeywords?: string[];
+  referenceAnswer?: string;
   explanation: string;
   difficulty: "easy" | "medium" | "hard";
 }
@@ -65,6 +70,16 @@ export interface CurriculumModule {
 export interface CurriculumState {
   moduleCount: number;
   modules: CurriculumModule[];
+  finalAssessmentEnabled: boolean;
+  finalAssessment: {
+    id?: string;
+    title: string;
+    description: string;
+    passPercentage: number;
+    durationMinutes: number;
+    presetMode: "quiz" | "text" | "programming" | "mixed";
+    questions: CurriculumQuizQuestion[];
+  };
   finalAssignmentEnabled: boolean;
   finalAssignment: {
     id?: string;
@@ -77,6 +92,7 @@ export interface CurriculumState {
 
 export function makeDefaultQuizQuestions(moduleTitle: string): CurriculumQuizQuestion[] {
   return Array.from({ length: 10 }, (_, idx) => ({
+    questionType: "quiz",
     questionText: `${moduleTitle} — Question ${idx + 1}: Which approach demonstrates the recommended standard covered in this module?`,
     options: [
       `Apply the structured workflow from ${moduleTitle}`,
@@ -85,9 +101,76 @@ export function makeDefaultQuizQuestions(moduleTitle: string): CurriculumQuizQue
       "Ignore input validation and edge cases",
     ],
     correctOptionIndex: 0,
+    expectedKeywords: [],
     explanation: `Following the core methodology in ${moduleTitle} yields maintainable, production-safe outcomes.`,
     difficulty: idx < 4 ? "easy" : idx < 8 ? "medium" : "hard",
   }));
+}
+
+export function makeDefaultFinalQuestions(
+  courseTitle: string,
+  count = 15,
+  mode: "quiz" | "text" | "programming" | "mixed" = "quiz"
+): CurriculumQuizQuestion[] {
+  const safeCount = Math.max(15, Math.min(20, count));
+  return Array.from({ length: safeCount }, (_, idx) => {
+    const qType: "quiz" | "text" | "programming" =
+      mode === "mixed"
+        ? idx % 3 === 0
+          ? "quiz"
+          : idx % 3 === 1
+            ? "text"
+            : "programming"
+        : mode;
+
+    if (qType === "programming") {
+      return {
+        questionType: "programming",
+        questionText: `${courseTitle} Coding Q${idx + 1}: Write a function solveChallenge(input) that validates input and returns the expected result.`,
+        options: ["", "", "", ""],
+        correctOptionIndex: 0,
+        programmingLanguage: "javascript",
+        starterCode: `function solveChallenge(input) {\n  // Implement your solution\n  return input;\n}`,
+        expectedKeywords: ["function", "return"],
+        referenceAnswer: `function solveChallenge(input) {\n  if (!input) return null;\n  return input;\n}`,
+        explanation: "Include input validation and return the processed value cleanly.",
+        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      };
+    }
+
+    if (qType === "text") {
+      return {
+        questionType: "text",
+        questionText: `${courseTitle} Written Q${idx + 1}: Explain the key engineering approach, trade-offs, and validation steps you learned across this course.`,
+        options: ["", "", "", ""],
+        correctOptionIndex: 0,
+        programmingLanguage: "javascript",
+        starterCode: "",
+        expectedKeywords: ["validation", "error", "design"],
+        referenceAnswer:
+          "Explain input validation, error handling, architecture separation, and testing.",
+        explanation: "Cover validation, error handling, and core course concepts.",
+        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      };
+    }
+
+    return {
+      questionType: "quiz",
+      questionText: `${courseTitle} Final Q${idx + 1}: Which practice aligns with the production standards taught across all modules?`,
+      options: [
+        "Validate inputs carefully and test modular behavior thoroughly",
+        "Skip error handling and bypass review checks",
+        "Hardcode private credentials in browser scripts",
+        "Disable automated tests before deployment",
+      ],
+      correctOptionIndex: 0,
+      programmingLanguage: "javascript",
+      starterCode: "",
+      expectedKeywords: [],
+      explanation: "Structured validation and thorough testing ensure reliable production systems.",
+      difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+    };
+  });
 }
 
 export function createEmptyModule(index: number): CurriculumModule {
@@ -116,7 +199,7 @@ export function createEmptyModule(index: number): CurriculumModule {
     assignmentEnabled: true,
     assignment: {
       title: `${title} Practice Assignment`,
-      description: `Submit your work or summary applying the concepts covered in ${title}. Students must attempt at least 80% of module assignments.`,
+      description: `Write your practical notes or solution after completing ${title}. No 80% marks requirement.`,
       attachmentUrl: "",
       maxScore: 100,
     },
@@ -127,11 +210,21 @@ export function createInitialCurriculumState(): CurriculumState {
   return {
     moduleCount: 0,
     modules: [],
-    finalAssignmentEnabled: true,
+    finalAssessmentEnabled: true,
+    finalAssessment: {
+      title: "Final Course Assignment Assessment (15–20 Qs)",
+      description:
+        "Course-wide final assignment of 15–20 questions (Quiz, Text, or Programming). Score at least 75% to unlock your verified certificate.",
+      passPercentage: 75,
+      durationMinutes: 45,
+      presetMode: "quiz",
+      questions: makeDefaultFinalQuestions("Course Mastery", 15, "quiz"),
+    },
+    finalAssignmentEnabled: false,
     finalAssignment: {
       title: "Final Capstone Assignment",
       description:
-        "Complete this final course assignment after finishing all modules and quizzes to unlock course completion and your verified certificate.",
+        "Complete this final course assignment after finishing all modules.",
       attachmentUrl: "",
       maxScore: 100,
     },
@@ -170,6 +263,7 @@ export function serializeCurriculumPayload(state: CurriculumState) {
               durationMinutes: Number(m.quiz.durationMinutes) || 20,
               questions: m.quiz.questions.slice(0, 10).map((q) => ({
                 id: q.id,
+                questionType: "quiz" as const,
                 questionText: q.questionText.trim(),
                 options: q.options.map((o) => o.trim() || "Option") as [
                   string,
@@ -188,14 +282,52 @@ export function serializeCurriculumPayload(state: CurriculumState) {
             id: m.assignment.id,
             title: m.assignment.title.trim() || `${m.title} Assignment`,
             description:
-              m.assignment.description.trim() || "Complete the module assignment task.",
+              m.assignment.description.trim() || "Write your solution for this module.",
             attachmentUrl: m.assignment.attachmentUrl.trim() || null,
             maxScore: Number(m.assignment.maxScore) || 100,
           }
         : null,
     })),
+    finalAssessment:
+      state.finalAssessmentEnabled &&
+      state.modules.length > 0 &&
+      state.finalAssessment.questions.length > 0
+        ? {
+            id: state.finalAssessment.id,
+            title:
+              state.finalAssessment.title.trim() || "Final Course Assignment Assessment",
+            description:
+              state.finalAssessment.description.trim() ||
+              "Course-wide final assignment (75% passing score needed for certificate).",
+            passPercentage: Number(state.finalAssessment.passPercentage) || 75,
+            durationMinutes: Number(state.finalAssessment.durationMinutes) || 45,
+            questions: state.finalAssessment.questions.slice(0, 20).map((q) => {
+              const qType = q.questionType || "quiz";
+              return {
+                id: q.id,
+                questionType: qType,
+                questionText: q.questionText.trim() || "Final Question",
+                options:
+                  qType === "quiz"
+                    ? q.options.map((o) => o.trim() || "Option")
+                    : [],
+                correctOptionIndex: qType === "quiz" ? q.correctOptionIndex : 0,
+                programmingLanguage: q.programmingLanguage || "javascript",
+                starterCode: q.starterCode || "",
+                expectedKeywords: (q.expectedKeywords || []).filter(
+                  (kw) => kw.trim().length > 0
+                ),
+                referenceAnswer: q.referenceAnswer || "",
+                explanation: q.explanation.trim() || "Review course concepts.",
+                difficulty: q.difficulty,
+              };
+            }),
+          }
+        : null,
     finalAssignment:
-      state.finalAssignmentEnabled && state.modules.length > 0
+      !state.finalAssessmentEnabled &&
+      state.finalAssignmentEnabled &&
+      state.modules.length > 0
         ? {
             id: state.finalAssignment.id,
             title: state.finalAssignment.title.trim() || "Final Course Assignment",
@@ -219,6 +351,7 @@ export function CourseCurriculumBuilder({
   const { toast } = useToast();
   const [expandedModuleIdx, setExpandedModuleIdx] = useState<number | null>(0);
   const [expandedQuizIdx, setExpandedQuizIdx] = useState<number | null>(null);
+  const [finalAssessmentOpen, setFinalAssessmentOpen] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
   const handleModuleCountChange = (rawCount: number) => {
@@ -337,8 +470,8 @@ export function CourseCurriculumBuilder({
 
         <div className="flex flex-wrap gap-2">
           <Badge variant="purple">{value.modules.length} Modules Configured</Badge>
-          <Badge variant="default">10-Q Quiz / Module</Badge>
-          <Badge variant="cyan">&ge;80% Module Assignments + Final</Badge>
+          <Badge variant="default">10-Q Quiz + Written Task / Module</Badge>
+          <Badge variant="cyan">Final Assessment (15–20 Qs &bull; 75% to Pass)</Badge>
         </div>
       </div>
 
@@ -807,8 +940,8 @@ export function CourseCurriculumBuilder({
                           }
                         />
                         <ClipboardList className="h-3.5 w-3.5 text-brand-primary" />
-                        Include Module {modIdx + 1} Assignment (Students must attempt &ge;80% of
-                        module assignments)
+                        Include Module {modIdx + 1} Written Assignment (Students write after
+                        completing this module — no 80% marks required)
                       </label>
                       {mod.assignmentEnabled && (
                         <div className="space-y-2 pt-1">
@@ -840,46 +973,356 @@ export function CourseCurriculumBuilder({
             );
           })}
 
-          {/* Final Course Assignment */}
-          <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 space-y-2.5">
-            <label className="flex items-center gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={value.finalAssignmentEnabled}
-                onChange={(e) =>
-                  onChange({ ...value, finalAssignmentEnabled: e.target.checked })
-                }
-              />
-              Final Assignment After All Modules (Required to Complete the Course)
-            </label>
-            {value.finalAssignmentEnabled && (
-              <div className="space-y-2">
-                <Input
-                  value={value.finalAssignment.title}
+          {/* Final Course Assignment / Assessment (15-20 Qs: Quiz, Text, or Programming • 75% Pass for Certificate) */}
+          <div className="rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/50 dark:bg-indigo-950/20 p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label className="flex items-center gap-2 text-xs font-bold text-indigo-900 dark:text-indigo-200 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={value.finalAssessmentEnabled}
                   onChange={(e) =>
-                    onChange({
-                      ...value,
-                      finalAssignment: { ...value.finalAssignment, title: e.target.value },
-                    })
+                    onChange({ ...value, finalAssessmentEnabled: e.target.checked })
                   }
-                  placeholder="Final Course Assignment Title"
-                  className="bg-white dark:bg-slate-950"
                 />
-                <Textarea
-                  rows={2}
-                  value={value.finalAssignment.description}
-                  onChange={(e) =>
-                    onChange({
-                      ...value,
-                      finalAssignment: {
-                        ...value.finalAssignment,
-                        description: e.target.value,
-                      },
-                    })
-                  }
-                  placeholder="Describe the final capstone assignment required after completing all modules..."
-                  className="bg-white dark:bg-slate-950"
-                />
+                Final Assignment on Entire Course (15–20 Questions • 75% Needed for Certificate)
+              </label>
+              {value.finalAssessmentEnabled && (
+                <button
+                  type="button"
+                  onClick={() => setFinalAssessmentOpen(!finalAssessmentOpen)}
+                  className="text-xs font-semibold text-indigo-700 dark:text-cyan-400 flex items-center gap-1"
+                >
+                  {finalAssessmentOpen ? "Hide Questions" : `Edit ${value.finalAssessment.questions.length} Questions`}
+                  {finalAssessmentOpen ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5" />
+                  )}
+                </button>
+              )}
+            </div>
+
+            {value.finalAssessmentEnabled && (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-4 gap-2">
+                  <div className="sm:col-span-2">
+                    <label className="text-[11px] font-semibold">Final Assessment Title</label>
+                    <Input
+                      value={value.finalAssessment.title}
+                      onChange={(e) =>
+                        onChange({
+                          ...value,
+                          finalAssessment: { ...value.finalAssessment, title: e.target.value },
+                        })
+                      }
+                      className="mt-1 bg-white dark:bg-slate-950"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold">Total Questions (15–20)</label>
+                    <Select
+                      value={String(
+                        Math.max(15, Math.min(20, value.finalAssessment.questions.length || 15))
+                      )}
+                      onChange={(e) => {
+                        const targetCount = parseInt(e.target.value, 10);
+                        onChange({
+                          ...value,
+                          finalAssessment: {
+                            ...value.finalAssessment,
+                            questions: makeDefaultFinalQuestions(
+                              "Course Mastery",
+                              targetCount,
+                              value.finalAssessment.presetMode
+                            ),
+                          },
+                        });
+                      }}
+                      className="mt-1 bg-white dark:bg-slate-950"
+                    >
+                      {[15, 16, 17, 18, 19, 20].map((cnt) => (
+                        <option key={cnt} value={cnt}>
+                          {cnt} Questions
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
+                  <div>
+                    <label className="text-[11px] font-semibold">Format Preset</label>
+                    <Select
+                      value={value.finalAssessment.presetMode}
+                      onChange={(e) => {
+                        const mode = e.target.value as "quiz" | "text" | "programming" | "mixed";
+                        const targetCount = Math.max(
+                          15,
+                          Math.min(20, value.finalAssessment.questions.length || 15)
+                        );
+                        onChange({
+                          ...value,
+                          finalAssessment: {
+                            ...value.finalAssessment,
+                            presetMode: mode,
+                            questions: makeDefaultFinalQuestions("Course Mastery", targetCount, mode),
+                          },
+                        });
+                      }}
+                      className="mt-1 bg-white dark:bg-slate-950"
+                    >
+                      <option value="quiz">MCQ Quiz (15–20 Qs)</option>
+                      <option value="text">Text-Based Questions</option>
+                      <option value="programming">Programming Questions</option>
+                      <option value="mixed">Mixed (Quiz + Text + Code)</option>
+                    </Select>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span className="text-slate-600 dark:text-slate-300">
+                    Configured: <strong>{value.finalAssessment.questions.length} questions</strong>{" "}
+                    &bull; Minimum <strong>75% marks</strong> required to unlock certificate.
+                  </span>
+                  <div className="flex flex-wrap gap-1.5">
+                    {value.finalAssessment.questions.length < 20 && (
+                      <>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const nextQs = [
+                              ...value.finalAssessment.questions,
+                              makeDefaultFinalQuestions("Course Mastery", 15, "quiz")[0],
+                            ];
+                            onChange({
+                              ...value,
+                              finalAssessment: { ...value.finalAssessment, questions: nextQs },
+                            });
+                            setFinalAssessmentOpen(true);
+                          }}
+                        >
+                          + Quiz Q
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const nextQs = [
+                              ...value.finalAssessment.questions,
+                              makeDefaultFinalQuestions("Course Mastery", 15, "text")[0],
+                            ];
+                            onChange({
+                              ...value,
+                              finalAssessment: { ...value.finalAssessment, questions: nextQs },
+                            });
+                            setFinalAssessmentOpen(true);
+                          }}
+                        >
+                          + Text Q
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            const nextQs = [
+                              ...value.finalAssessment.questions,
+                              makeDefaultFinalQuestions("Course Mastery", 15, "programming")[0],
+                            ];
+                            onChange({
+                              ...value,
+                              finalAssessment: { ...value.finalAssessment, questions: nextQs },
+                            });
+                            setFinalAssessmentOpen(true);
+                          }}
+                        >
+                          + Programming Q
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {finalAssessmentOpen && (
+                  <div className="space-y-3 pt-2 border-t border-indigo-200 dark:border-indigo-900">
+                    {value.finalAssessment.questions.map((fq, fqIdx) => {
+                      const qType = fq.questionType || "quiz";
+                      const updateFinalQ = (patch: Partial<CurriculumQuizQuestion>) => {
+                        const nextQs = [...value.finalAssessment.questions];
+                        nextQs[fqIdx] = { ...fq, ...patch };
+                        onChange({
+                          ...value,
+                          finalAssessment: { ...value.finalAssessment, questions: nextQs },
+                        });
+                      };
+
+                      return (
+                        <div
+                          key={fqIdx}
+                          className="rounded-lg bg-white dark:bg-slate-950 p-3 space-y-2 border border-slate-200 dark:border-slate-800"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-xs font-bold text-indigo-700 dark:text-cyan-400">
+                              Final Question {fqIdx + 1}
+                            </span>
+                            <div className="flex items-center gap-2">
+                              <Select
+                                value={qType}
+                                onChange={(e) =>
+                                  updateFinalQ({
+                                    questionType: e.target.value as "quiz" | "text" | "programming",
+                                    options:
+                                      e.target.value === "quiz"
+                                        ? ["Option A", "Option B", "Option C", "Option D"]
+                                        : ["", "", "", ""],
+                                  })
+                                }
+                                className="h-7 text-[11px] w-40"
+                              >
+                                <option value="quiz">MCQ Quiz</option>
+                                <option value="text">Text-Based Question</option>
+                                <option value="programming">Programming Question</option>
+                              </Select>
+                              {qType === "quiz" && (
+                                <Select
+                                  value={String(fq.correctOptionIndex)}
+                                  onChange={(e) =>
+                                    updateFinalQ({
+                                      correctOptionIndex: parseInt(e.target.value, 10),
+                                    })
+                                  }
+                                  className="h-7 text-[11px] w-36"
+                                >
+                                  <option value="0">Correct: A</option>
+                                  <option value="1">Correct: B</option>
+                                  <option value="2">Correct: C</option>
+                                  <option value="3">Correct: D</option>
+                                </Select>
+                              )}
+                              {value.finalAssessment.questions.length > 15 && (
+                                <button
+                                  type="button"
+                                  onClick={() =>
+                                    onChange({
+                                      ...value,
+                                      finalAssessment: {
+                                        ...value.finalAssessment,
+                                        questions: value.finalAssessment.questions.filter(
+                                          (_, idx) => idx !== fqIdx
+                                        ),
+                                      },
+                                    })
+                                  }
+                                  className="text-rose-500 hover:text-rose-700 p-1"
+                                  title="Remove question"
+                                >
+                                  <Trash2 className="h-3.5 w-3.5" />
+                                </button>
+                              )}
+                            </div>
+                          </div>
+
+                          <Textarea
+                            rows={2}
+                            value={fq.questionText}
+                            onChange={(e) => updateFinalQ({ questionText: e.target.value })}
+                            placeholder={`Enter Final Question ${fqIdx + 1} prompt...`}
+                          />
+
+                          {qType === "quiz" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                              {fq.options.map((opt, oIdx) => (
+                                <Input
+                                  key={oIdx}
+                                  value={opt}
+                                  onChange={(e) => {
+                                    const nextOpts = [...fq.options] as [
+                                      string,
+                                      string,
+                                      string,
+                                      string,
+                                    ];
+                                    nextOpts[oIdx] = e.target.value;
+                                    updateFinalQ({ options: nextOpts });
+                                  }}
+                                  placeholder={`Option ${String.fromCharCode(65 + oIdx)}`}
+                                />
+                              ))}
+                            </div>
+                          )}
+
+                          {qType === "text" && (
+                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                              <Input
+                                value={(fq.expectedKeywords || []).join(", ")}
+                                onChange={(e) =>
+                                  updateFinalQ({
+                                    expectedKeywords: e.target.value
+                                      .split(",")
+                                      .map((k) => k.trim())
+                                      .filter(Boolean),
+                                  })
+                                }
+                                placeholder="Expected keywords (comma-separated, e.g. validation, api, cache)"
+                              />
+                              <Input
+                                value={fq.referenceAnswer || ""}
+                                onChange={(e) => updateFinalQ({ referenceAnswer: e.target.value })}
+                                placeholder="Model reference answer (shown in feedback)"
+                              />
+                            </div>
+                          )}
+
+                          {qType === "programming" && (
+                            <div className="space-y-2">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <Select
+                                  value={fq.programmingLanguage || "javascript"}
+                                  onChange={(e) =>
+                                    updateFinalQ({ programmingLanguage: e.target.value })
+                                  }
+                                >
+                                  <option value="javascript">JavaScript</option>
+                                  <option value="python">Python</option>
+                                  <option value="typescript">TypeScript</option>
+                                  <option value="sql">SQL</option>
+                                  <option value="java">Java</option>
+                                  <option value="cpp">C++</option>
+                                </Select>
+                                <Input
+                                  value={(fq.expectedKeywords || []).join(", ")}
+                                  onChange={(e) =>
+                                    updateFinalQ({
+                                      expectedKeywords: e.target.value
+                                        .split(",")
+                                        .map((k) => k.trim())
+                                        .filter(Boolean),
+                                    })
+                                  }
+                                  placeholder="Required code constructs/keywords (comma-separated)"
+                                />
+                              </div>
+                              <Textarea
+                                rows={3}
+                                value={fq.starterCode || ""}
+                                onChange={(e) => updateFinalQ({ starterCode: e.target.value })}
+                                placeholder="Starter code template shown in student code editor..."
+                                className="font-mono text-xs"
+                              />
+                              <Textarea
+                                rows={2}
+                                value={fq.referenceAnswer || ""}
+                                onChange={(e) => updateFinalQ({ referenceAnswer: e.target.value })}
+                                placeholder="Reference solution..."
+                                className="font-mono text-xs"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
             )}
           </div>

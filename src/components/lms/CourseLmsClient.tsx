@@ -92,8 +92,11 @@ interface LmsPayload {
     questions: Array<{
       id: string;
       difficulty: string;
+      question_type?: "quiz" | "text" | "programming";
       question_text: string;
       options: string[];
+      programming_language?: string | null;
+      starter_code?: string | null;
     }>;
   }>;
   attempts: Array<{
@@ -189,11 +192,15 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const [shuffledQuestions, setShuffledQuestions] = useState<
     Array<{
       id: string;
+      question_type: "quiz" | "text" | "programming";
       question_text: string;
+      programming_language: string | null;
+      starter_code: string | null;
       shuffledOptions: Array<{ text: string; origIndex: number }>;
     }>
   >([]);
-  const [examAnswers, setExamAnswers] = useState<Record<string, number>>({});
+  const [examAnswers, setExamAnswers] = useState<Record<string, number | string>>({});
+  const [examFilter, setExamFilter] = useState<"all" | "final">("all");
   const [secondsLeft, setSecondsLeft] = useState(0);
   const [examOutcome, setExamOutcome] = useState<{
     scorePercent: number;
@@ -319,17 +326,32 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     }
 
     const qCopy = [...validQuestions].sort(() => Math.random() - 0.5);
-    const prepared = qCopy.map((q) => ({
-      id: q.id,
-      question_text: q.question_text,
-      shuffledOptions: q.options
-        .map((text, origIndex) => ({ text, origIndex }))
-        .sort(() => Math.random() - 0.5),
-    }));
+    const initialAnswers: Record<string, number | string> = {};
+    const prepared = qCopy.map((q) => {
+      const qType = (q.question_type || "quiz") as "quiz" | "text" | "programming";
+      if (qType === "programming" && q.starter_code) {
+        initialAnswers[q.id] = q.starter_code;
+      } else if (qType === "text" || qType === "programming") {
+        initialAnswers[q.id] = "";
+      }
+      return {
+        id: q.id,
+        question_type: qType,
+        question_text: q.question_text,
+        programming_language: q.programming_language || "javascript",
+        starter_code: q.starter_code || null,
+        shuffledOptions:
+          qType === "quiz"
+            ? (q.options || [])
+                .map((text, origIndex) => ({ text, origIndex }))
+                .sort(() => Math.random() - 0.5)
+            : [],
+      };
+    });
 
     setSelectedExamId(exam.id);
     setShuffledQuestions(prepared);
-    setExamAnswers({});
+    setExamAnswers(initialAnswers);
     setExamOutcome(null);
     setInterruptions(0);
     setIntegrityEvents([]);
@@ -384,9 +406,15 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const modMaterials = data.materials.filter((m) => m.module_id === activeMod?.id);
   const modPractice = data.practiceQuestions.filter((p) => p.module_id === activeMod?.id);
   const modOwnExams = data.examinations.filter((e) => e.module_id === activeMod?.id && !e.is_final_exam);
-  const modExams = data.examinations.filter(
-    (e) => e.module_id === activeMod?.id || (e.is_final_exam && activeModuleIdx === data.modules.length - 1)
-  );
+  const finalCourseExams = data.examinations.filter((e) => e.is_final_exam);
+  const modExams =
+    examFilter === "final"
+      ? finalCourseExams
+      : data.examinations.filter(
+          (e) =>
+            e.module_id === activeMod?.id ||
+            (e.is_final_exam && activeModuleIdx === data.modules.length - 1)
+        );
   const completedLessonIds = new Set(
     data.lessonProgress.filter((p) => p.completed).map((p) => p.lesson_id)
   );
@@ -569,6 +597,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                       {mQuiz && (
                         <button
                           onClick={() => {
+                            setExamFilter("all");
                             setActiveModuleIdx(idx);
                             setSubTab("exam");
                           }}
@@ -619,21 +648,37 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               );
             })}
 
-            {finalAssignments.length > 0 && (
+            {(finalCourseExams.length > 0 || finalAssignments.length > 0) && (
               <button
-                onClick={() => setSubTab("assignments")}
+                onClick={() => {
+                  if (finalCourseExams.length > 0) {
+                    setExamFilter("final");
+                    setSubTab("exam");
+                  } else {
+                    setSubTab("assignments");
+                  }
+                }}
                 className={`w-full mt-2 text-left rounded-xl px-3 py-2.5 text-xs font-bold flex items-center justify-between gap-2 border cursor-pointer ${
-                  subTab === "assignments"
+                  (subTab === "exam" && examFilter === "final") || subTab === "assignments"
                     ? "border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-200"
                     : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
                 <span className="flex items-center gap-2">
                   <Award className="h-4 w-4 text-cyan-500 shrink-0" />
-                  <span>Final Course Assignment</span>
+                  <span>
+                    Final Assignment{" "}
+                    {finalCourseExams[0]?.questions?.length
+                      ? `(${finalCourseExams[0].questions.filter((q) => q && q.id).length} Qs • 75%)`
+                      : "(75% Pass)"}
+                  </span>
                 </span>
-                {(data.eligibility.details.finalAssignmentsCompleted ?? 0) >=
-                  (data.eligibility.details.totalFinalAssignments ?? 1) && (
+                {(finalCourseExams.length > 0
+                  ? finalCourseExams.every((fe) =>
+                      data.attempts.some((a) => a.exam_id === fe.id && a.passed)
+                    )
+                  : (data.eligibility.details.finalAssignmentsCompleted ?? 0) >=
+                    (data.eligibility.details.totalFinalAssignments ?? 1)) && (
                   <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
                 )}
               </button>
@@ -647,17 +692,16 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {data.eligibility.details.totalLessons}
             </p>
             <p>
-              Module Quizzes (&ge;75%): {data.eligibility.details.examsPassed}/
+              Quizzes &amp; Final (&ge;75%): {data.eligibility.details.examsPassed}/
               {data.eligibility.details.totalExams}
             </p>
             <p>
-              Module Assignments (&ge;80%):{" "}
+              Module Assignments Written:{" "}
               {data.eligibility.details.moduleAssignmentsAttempted ?? 0}/
               {data.eligibility.details.totalModuleAssignments ?? 0}
             </p>
-            <p>
-              Final Assignment: {data.eligibility.details.finalAssignmentsCompleted ?? 0}/
-              {data.eligibility.details.totalFinalAssignments ?? 0}
+            <p className="text-[11px] text-slate-500">
+              75% marks required in Final Assignment to earn your Certificate.
             </p>
           </Card>
         </aside>
@@ -1058,19 +1102,26 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     const validQs = (ex.questions || []).filter((q) => q && q.id);
                     const myAttempts = data.attempts.filter((a) => a.exam_id === ex.id);
                     const passed = myAttempts.some((a) => a.passed);
-                    const prereqSubmodulesDone =
-                      !ex.module_id || isModuleSubmodulesComplete(ex.module_id);
+                    const allCourseLessonsDone =
+                      data.eligibility.details.totalLessons === 0 ||
+                      data.eligibility.details.lessonsCompleted >=
+                        data.eligibility.details.totalLessons;
+                    const prereqSubmodulesDone = ex.is_final_exam
+                      ? allCourseLessonsDone
+                      : !ex.module_id || isModuleSubmodulesComplete(ex.module_id);
                     return (
                       <Card key={ex.id} className="p-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
-                            <Badge variant={ex.camera_required ? "purple" : "cyan"}>
-                              {ex.camera_required ? "Camera-Verified Final Exam" : "Evaluated Module Quiz"}
+                            <Badge variant={ex.is_final_exam || ex.camera_required ? "purple" : "cyan"}>
+                              {ex.is_final_exam
+                                ? "Final Course Assignment (75% for Certificate)"
+                                : "Evaluated Module Quiz"}
                             </Badge>
                             <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
                             <p className="text-xs text-slate-500 mt-1">
-                              {validQs.length} randomized questions • {ex.duration_minutes} min timer •{" "}
-                              <strong>{ex.pass_percentage || "75"}% required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
+                              {validQs.length} questions • {ex.duration_minutes} min timer •{" "}
+                              <strong>{ex.pass_percentage || "75"}% marks required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
                             </p>
                           </div>
                           {passed && <Badge variant="success">PASSED</Badge>}
@@ -1080,7 +1131,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                           <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
                             <Lock className="h-4 w-4 shrink-0" />
                             <span>
-                              Complete all submodules in this module first to unlock this module quiz.
+                              {ex.is_final_exam
+                                ? "Complete all module submodules first to unlock this Final Assignment assessment."
+                                : "Complete all submodules in this module first to unlock this module quiz."}
                             </span>
                           </div>
                         )}
@@ -1165,7 +1218,13 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                           disabled={!prereqSubmodulesDone || validQs.length === 0}
                           onClick={() => beginExam(ex)}
                         >
-                          {myAttempts.length > 0 ? "Start Retake Quiz" : "Start Module Quiz"}
+                          {myAttempts.length > 0
+                            ? ex.is_final_exam
+                              ? "Retake Final Assignment"
+                              : "Start Retake Quiz"
+                            : ex.is_final_exam
+                              ? "Start Final Assignment"
+                              : "Start Module Quiz"}
                         </Button>
 
                         {myAttempts.length > 0 && (
@@ -1203,20 +1262,59 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
                   {shuffledQuestions.map((q, idx) => (
                     <div key={q.id} className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2.5">
-                      <p className="font-bold text-sm">
-                        {idx + 1}. {q.question_text}
-                      </p>
-                      {q.shuffledOptions.map((opt) => (
-                        <label key={opt.origIndex} className="flex items-center gap-2 text-sm cursor-pointer">
-                          <input
-                            type="radio"
-                            name={`ex-${q.id}`}
-                            checked={examAnswers[q.id] === opt.origIndex}
-                            onChange={() => setExamAnswers({ ...examAnswers, [q.id]: opt.origIndex })}
-                          />
-                          <span>{opt.text}</span>
-                        </label>
-                      ))}
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="font-bold text-sm">
+                          {idx + 1}. {q.question_text}
+                        </p>
+                        <Badge
+                          variant={
+                            q.question_type === "programming"
+                              ? "purple"
+                              : q.question_type === "text"
+                                ? "warning"
+                                : "cyan"
+                          }
+                        >
+                          {q.question_type === "programming"
+                            ? `CODE (${(q.programming_language || "JS").toUpperCase()})`
+                            : q.question_type === "text"
+                              ? "TEXT ANSWER"
+                              : "QUIZ"}
+                        </Badge>
+                      </div>
+
+                      {q.question_type === "programming" ? (
+                        <Textarea
+                          rows={7}
+                          value={String(examAnswers[q.id] ?? "")}
+                          onChange={(e) =>
+                            setExamAnswers({ ...examAnswers, [q.id]: e.target.value })
+                          }
+                          placeholder={`Write your ${q.programming_language || "code"} solution here...`}
+                          className="font-mono text-xs bg-slate-950 text-cyan-300 border-slate-700"
+                        />
+                      ) : q.question_type === "text" ? (
+                        <Textarea
+                          rows={4}
+                          value={String(examAnswers[q.id] ?? "")}
+                          onChange={(e) =>
+                            setExamAnswers({ ...examAnswers, [q.id]: e.target.value })
+                          }
+                          placeholder="Write your clear, complete answer here..."
+                        />
+                      ) : (
+                        q.shuffledOptions.map((opt) => (
+                          <label key={opt.origIndex} className="flex items-center gap-2 text-sm cursor-pointer">
+                            <input
+                              type="radio"
+                              name={`ex-${q.id}`}
+                              checked={examAnswers[q.id] === opt.origIndex}
+                              onChange={() => setExamAnswers({ ...examAnswers, [q.id]: opt.origIndex })}
+                            />
+                            <span>{opt.text}</span>
+                          </label>
+                        ))
+                      )}
                     </div>
                   ))}
 
@@ -1228,30 +1326,25 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             </div>
           )}
 
-          {/* 4. MODULE ASSIGNMENTS (80% RULE) & FINAL COURSE ASSIGNMENT */}
+          {/* 4. WRITTEN MODULE ASSIGNMENTS (NO 80% MARKS RULE) */}
           {subTab === "assignments" && (
             <div className="space-y-5">
               {moduleAssignments.length > 0 && (
                 <Card className="p-4 border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span>
-                    <strong>Module Assignments Rule:</strong> Attempt at least{" "}
-                    <strong>80%</strong> ({data.eligibility.details.requiredModuleAssignments ?? Math.ceil(moduleAssignments.length * 0.8)}/{moduleAssignments.length}) of module assignments.
+                    <strong>Module Written Practice:</strong> Write your summary or solution after
+                    completing each module. No 80% minimum marks required on module assignments.
                   </span>
-                  <Badge
-                    variant={
-                      (data.eligibility.details.moduleAssignmentsAttempted ?? 0) >=
-                      (data.eligibility.details.requiredModuleAssignments ?? 0)
-                        ? "success"
-                        : "warning"
-                    }
-                  >
+                  <Badge variant="purple">
                     {data.eligibility.details.moduleAssignmentsAttempted ?? 0} /{" "}
-                    {moduleAssignments.length} Attempted
+                    {moduleAssignments.length} Written
                   </Badge>
                 </Card>
               )}
 
-              {data.assignments.map((a) => {
+              {data.assignments
+                .filter((a) => !activeMod || a.module_id === activeMod.id || a.module_id === null)
+                .map((a) => {
                 const sub = data.submissions.find((s) => s.assignment_id === a.id);
                 const isFinal = a.module_id === null;
                 return (
@@ -1266,7 +1359,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <div>
                         <Badge variant={isFinal ? "cyan" : "default"} className="mb-1">
-                          {isFinal ? "FINAL COURSE ASSIGNMENT" : "MODULE ASSIGNMENT"}
+                          {isFinal
+                            ? "FINAL COURSE ASSIGNMENT"
+                            : `${activeMod?.title || "MODULE"} WRITTEN ASSIGNMENT`}
                         </Badge>
                         <h3 className="font-bold text-lg">{a.title}</h3>
                       </div>

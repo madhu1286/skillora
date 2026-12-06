@@ -1246,7 +1246,53 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                                         },
                                   })
                                 ),
-                                finalAssignmentEnabled: Boolean(cur.finalAssignment),
+                                finalAssessmentEnabled: Boolean(cur.finalAssessment) || !cur.finalAssignment,
+                                finalAssessment: cur.finalAssessment
+                                  ? {
+                                      id: cur.finalAssessment.id,
+                                      title: cur.finalAssessment.title,
+                                      description: cur.finalAssessment.description || "",
+                                      passPercentage: cur.finalAssessment.passPercentage || 75,
+                                      durationMinutes: cur.finalAssessment.durationMinutes || 45,
+                                      presetMode: "mixed" as const,
+                                      questions: (cur.finalAssessment.questions || []).map(
+                                        (q: {
+                                          id?: string;
+                                          questionType?: "quiz" | "text" | "programming";
+                                          questionText: string;
+                                          options?: string[];
+                                          correctOptionIndex?: number;
+                                          programmingLanguage?: string;
+                                          starterCode?: string;
+                                          expectedKeywords?: string[];
+                                          referenceAnswer?: string;
+                                          explanation?: string;
+                                          difficulty?: "easy" | "medium" | "hard";
+                                        }) => ({
+                                          id: q.id,
+                                          questionType: q.questionType || "quiz",
+                                          questionText: q.questionText,
+                                          options: (q.options?.length === 4
+                                            ? q.options
+                                            : ["", "", "", ""]) as [
+                                            string,
+                                            string,
+                                            string,
+                                            string,
+                                          ],
+                                          correctOptionIndex: q.correctOptionIndex ?? 0,
+                                          programmingLanguage:
+                                            q.programmingLanguage || "javascript",
+                                          starterCode: q.starterCode || "",
+                                          expectedKeywords: q.expectedKeywords || [],
+                                          referenceAnswer: q.referenceAnswer || "",
+                                          explanation: q.explanation || "",
+                                          difficulty: q.difficulty || "medium",
+                                        })
+                                      ),
+                                    }
+                                  : createInitialCurriculumState().finalAssessment,
+                                finalAssignmentEnabled: Boolean(cur.finalAssignment) && !cur.finalAssessment,
                                 finalAssignment: cur.finalAssignment
                                   ? {
                                       id: cur.finalAssignment.id,

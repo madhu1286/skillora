@@ -284,7 +284,7 @@ export async function checkCourseCertificateEligibility(
   const examsPassed = parseInt(examStats?.passed || "0", 10);
   if (totalExams > 0 && examsPassed < totalExams) {
     reasons.push(
-      `Pass all main module and final examinations with >= 75% (${examsPassed}/${totalExams} passed).`
+      `Pass all module quizzes and final assignment quiz (>= 75% marks required: ${examsPassed}/${totalExams} passed).`
     );
   }
 
@@ -313,20 +313,19 @@ export async function checkCourseCertificateEligibility(
   const assignmentsApproved = parseInt(assignStats?.approved || "0", 10);
   const totalModuleAssignments = parseInt(assignStats?.total_module || "0", 10);
   const moduleAssignmentsAttempted = parseInt(assignStats?.attempted_module || "0", 10);
-  const requiredModuleAssignments =
-    totalModuleAssignments > 0 ? Math.ceil(totalModuleAssignments * 0.8) : 0;
+  const requiredModuleAssignments = totalModuleAssignments;
   const totalFinalAssignments = parseInt(assignStats?.total_final || "0", 10);
   const finalAssignmentsCompleted = parseInt(assignStats?.completed_final || "0", 10);
 
-  if (totalModuleAssignments > 0 && moduleAssignmentsAttempted < requiredModuleAssignments) {
+  if (totalModuleAssignments > 0 && moduleAssignmentsAttempted < totalModuleAssignments) {
     reasons.push(
-      `Attempt at least 80% of module assignments (${moduleAssignmentsAttempted}/${totalModuleAssignments} attempted; need ${requiredModuleAssignments}).`
+      `Write the written practice assignment after completing each module (${moduleAssignmentsAttempted}/${totalModuleAssignments} submitted; no minimum marks required).`
     );
   }
 
   if (totalFinalAssignments > 0 && finalAssignmentsCompleted < totalFinalAssignments) {
     reasons.push(
-      `Complete the final assignment after all modules (${finalAssignmentsCompleted}/${totalFinalAssignments} submitted).`
+      `Complete the final assignment (${finalAssignmentsCompleted}/${totalFinalAssignments} submitted).`
     );
   }
 

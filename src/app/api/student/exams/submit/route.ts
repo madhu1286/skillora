@@ -48,20 +48,67 @@ export async function POST(req: NextRequest) {
 
     const qRes = await query<{
       id: string;
+      question_type: string | null;
       correct_option_index: number;
+      expected_keywords: string[] | string | null;
+      reference_answer: string | null;
+      starter_code: string | null;
       explanation: string;
-    }>(`SELECT id, correct_option_index, explanation FROM questions WHERE exam_id = $1`, [
-      examId,
-    ]);
+    }>(
+      `SELECT id, COALESCE(question_type, 'quiz') AS question_type,
+              correct_option_index, expected_keywords, reference_answer, starter_code, explanation
+       FROM questions WHERE exam_id = $1`,
+      [examId]
+    );
 
     const total = qRes.rows.length;
     let correctCount = 0;
     const graded = qRes.rows.map((q) => {
+      const qType = q.question_type || "quiz";
+      if (qType === "text" || qType === "programming") {
+        const studentText = String(answers?.[q.id] ?? "").trim();
+        const lower = studentText.toLowerCase();
+        const keywords: string[] = Array.isArray(q.expected_keywords)
+          ? q.expected_keywords
+          : typeof q.expected_keywords === "string"
+            ? (() => {
+                try {
+                  return JSON.parse(q.expected_keywords);
+                } catch {
+                  return [];
+                }
+              })()
+            : [];
+
+        let isCorrect = false;
+        if (studentText.length > 0 && studentText !== (q.starter_code || "").trim()) {
+          if (keywords.length > 0) {
+            const matched = keywords.filter((kw) =>
+              lower.includes(String(kw).trim().toLowerCase())
+            ).length;
+            const threshold = Math.max(1, Math.ceil(keywords.length * 0.5));
+            isCorrect = matched >= threshold;
+          } else {
+            isCorrect = studentText.length >= 20;
+          }
+        }
+        if (isCorrect) correctCount += 1;
+        return {
+          questionId: q.id,
+          questionType: qType,
+          responseText: studentText,
+          referenceAnswer: q.reference_answer || q.explanation,
+          isCorrect,
+          explanation: q.explanation,
+        };
+      }
+
       const selected = Number(answers?.[q.id] ?? -1);
       const isCorrect = selected === q.correct_option_index;
       if (isCorrect) correctCount += 1;
       return {
         questionId: q.id,
+        questionType: "quiz",
         selectedIndex: selected,
         correctIndex: q.correct_option_index,
         isCorrect,

@@ -4,6 +4,7 @@ import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } fr
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
 import { checkCourseCertificateEligibility, renderCertificatePdfBuffer } from "@/lib/certificates/generator";
 import {
+  buildDefaultFinalAssessmentQuestions,
   buildDefaultModuleQuizQuestions,
   getCourseCurriculum,
   saveCourseCurriculum,
@@ -135,7 +136,7 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(await consumeVerifiedSignupOtp(testEmail)).toBe(false);
   });
 
-  it("persists structured modules, submodules, 10-question quizzes, and enforces >=80% + final assignment rule", async () => {
+  it("persists structured modules, 10-question quizzes, written module assignments, and 15-20Q mixed final assessment (>=75%)", async () => {
     const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
     const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE email = 'student@grinditup.edu'`);
     const created = await queryOne<{ id: string }>(
@@ -182,7 +183,7 @@ describe("Grindit Up Core Platform Integration Tests", () => {
             },
             assignment: {
               title: "M1 Assignment",
-              description: "Build M1 task",
+              description: "Write M1 summary",
               maxScore: 100,
             },
           },
@@ -207,15 +208,16 @@ describe("Grindit Up Core Platform Integration Tests", () => {
             },
             assignment: {
               title: "M2 Assignment",
-              description: "Build M2 task",
+              description: "Write M2 summary",
               maxScore: 100,
             },
           },
         ],
-        finalAssignment: {
-          title: "Final Course Project",
-          description: "Complete capstone after all modules",
-          maxScore: 100,
+        finalAssessment: {
+          title: "Final Course Assessment (15 Qs)",
+          passPercentage: 75,
+          durationMinutes: 45,
+          questions: buildDefaultFinalAssessmentQuestions("Modular Architecture Track", 15, "mixed"),
         },
       },
       admin!.id,
@@ -228,9 +230,13 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(curriculum!.modules).toHaveLength(2);
     expect(curriculum!.modules[0].quiz?.questions).toHaveLength(10);
     expect(curriculum!.modules[1].submodules[0].fileUrl).toBe("/api/uploads/arch.pdf");
-    expect(curriculum!.finalAssignment?.title).toBe("Final Course Project");
+    expect(curriculum!.finalAssessment?.questions).toHaveLength(15);
+    const qTypes = new Set(curriculum!.finalAssessment!.questions.map((q) => q.questionType));
+    expect(qTypes.has("quiz")).toBe(true);
+    expect(qTypes.has("text")).toBe(true);
+    expect(qTypes.has("programming")).toBe(true);
 
-    // Enroll student actively and mark all 3 lessons completed & both quizzes passed, submit only 1 of 2 module assignments (< 80%)
+    // Complete all lessons, pass module quizzes (not final yet), and write module assignments (submitted, no 80% score gate)
     await query(
       `INSERT INTO enrollments (user_id, course_id, status) VALUES ($1, $2, 'active')`,
       [student!.id, created!.id]
@@ -244,30 +250,27 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     );
     await query(
       `INSERT INTO quiz_attempts (user_id, exam_id, course_id, score_percent, correct_count, total_questions, passed)
-       SELECT $1, id, $2, 90, 9, 10, TRUE FROM main_examinations WHERE course_id = $2`,
+       SELECT $1, id, $2, 90, 9, 10, TRUE FROM main_examinations WHERE course_id = $2 AND is_final_exam = FALSE`,
       [student!.id, created!.id]
     );
     const m1Assign = curriculum!.modules[0].assignment!;
     const m2Assign = curriculum!.modules[1].assignment!;
-    const finalAssign = curriculum!.finalAssignment!;
 
     await query(
       `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, status)
-       VALUES ($1, $2, $3, 'Done M1', 'submitted')`,
-      [m1Assign.id, student!.id, created!.id]
+       VALUES ($1, $2, $3, 'Written M1', 'submitted'), ($4, $2, $3, 'Written M2', 'submitted')`,
+      [m1Assign.id, student!.id, created!.id, m2Assign.id]
     );
 
-    const before80 = await checkCourseCertificateEligibility(student!.id, created!.id);
-    expect(before80.eligible).toBe(false);
-    expect(before80.details.requiredModuleAssignments).toBe(2);
-    expect(before80.reasons.some((r) => r.includes("80%"))).toBe(true);
-    expect(before80.reasons.some((r) => r.includes("final assignment"))).toBe(true);
+    const beforeFinalPass = await checkCourseCertificateEligibility(student!.id, created!.id);
+    expect(beforeFinalPass.eligible).toBe(false);
+    expect(beforeFinalPass.reasons.some((r) => r.includes("75%"))).toBe(true);
 
-    // Submit M2 assignment + Final assignment -> now eligible!
+    // Pass Final Assessment (>= 75%) -> Certificate eligibility unlocks immediately!
     await query(
-      `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, status)
-       VALUES ($1, $2, $3, 'Done M2', 'submitted'), ($4, $2, $3, 'Final Project', 'submitted')`,
-      [m2Assign.id, student!.id, created!.id, finalAssign.id]
+      `INSERT INTO quiz_attempts (user_id, exam_id, course_id, score_percent, correct_count, total_questions, passed)
+       VALUES ($1, $2, $3, 80, 12, 15, TRUE)`,
+      [student!.id, curriculum!.finalAssessment!.id, created!.id]
     );
 
     const afterComplete = await checkCourseCertificateEligibility(student!.id, created!.id);
