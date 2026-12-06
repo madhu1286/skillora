@@ -14,6 +14,7 @@ export async function POST(req: NextRequest) {
       examId,
       courseId,
       answers,
+      answerMeta,
       cameraConsent,
       verificationMethod,
       snapshotDataUrl,
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
     const qRes = await query<{
       id: string;
       question_type: string | null;
+      question_text: string;
+      options: string[] | string | null;
       correct_option_index: number;
       expected_keywords: string[] | string | null;
       reference_answer: string | null;
@@ -56,17 +59,42 @@ export async function POST(req: NextRequest) {
       explanation: string;
     }>(
       `SELECT id, COALESCE(question_type, 'quiz') AS question_type,
-              correct_option_index, expected_keywords, reference_answer, starter_code, explanation
+              question_text, options, correct_option_index,
+              expected_keywords, reference_answer, starter_code, explanation
        FROM questions WHERE exam_id = $1`,
       [examId]
     );
+
+    const metaList: Array<{
+      questionText?: string;
+      value?: number | string;
+      selectedText?: string;
+    }> = Array.isArray(answerMeta) ? answerMeta : [];
 
     const total = qRes.rows.length;
     let correctCount = 0;
     const graded = qRes.rows.map((q) => {
       const qType = q.question_type || "quiz";
+      const parsedOptions: string[] = Array.isArray(q.options)
+        ? q.options
+        : typeof q.options === "string"
+          ? (() => {
+              try {
+                return JSON.parse(q.options);
+              } catch {
+                return [];
+              }
+            })()
+          : [];
+      const metaMatch = metaList.find(
+        (m) =>
+          m.questionText &&
+          m.questionText.trim().toLowerCase() === q.question_text.trim().toLowerCase()
+      );
+      const rawAnswer = answers?.[q.id] !== undefined ? answers[q.id] : metaMatch?.value;
+
       if (qType === "text" || qType === "programming") {
-        const studentText = String(answers?.[q.id] ?? "").trim();
+        const studentText = String(rawAnswer ?? "").trim();
         const lower = studentText.toLowerCase();
         const keywords: string[] = Array.isArray(q.expected_keywords)
           ? q.expected_keywords
@@ -95,6 +123,7 @@ export async function POST(req: NextRequest) {
         if (isCorrect) correctCount += 1;
         return {
           questionId: q.id,
+          questionText: q.question_text,
           questionType: qType,
           responseText: studentText,
           referenceAnswer: q.reference_answer || q.explanation,
@@ -103,14 +132,30 @@ export async function POST(req: NextRequest) {
         };
       }
 
-      const selected = Number(answers?.[q.id] ?? -1);
-      const isCorrect = selected === q.correct_option_index;
+      const correctIdx = Number(q.correct_option_index);
+      const selected =
+        rawAnswer !== undefined && rawAnswer !== null && rawAnswer !== ""
+          ? Number(rawAnswer)
+          : -1;
+      const correctOptionText = parsedOptions[correctIdx] ?? "";
+      const selectedByText =
+        selected === -1 && metaMatch?.selectedText && correctOptionText
+          ? metaMatch.selectedText.trim() === correctOptionText.trim()
+          : false;
+      const isCorrect =
+        (!Number.isNaN(selected) && selected === correctIdx) || selectedByText;
       if (isCorrect) correctCount += 1;
       return {
         questionId: q.id,
+        questionText: q.question_text,
         questionType: "quiz",
         selectedIndex: selected,
-        correctIndex: q.correct_option_index,
+        selectedText:
+          selected >= 0 && parsedOptions[selected] !== undefined
+            ? parsedOptions[selected]
+            : metaMatch?.selectedText || "No answer selected",
+        correctIndex: correctIdx,
+        correctText: correctOptionText,
         isCorrect,
         explanation: q.explanation,
       };

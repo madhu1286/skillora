@@ -365,28 +365,79 @@ async function replaceExamQuestions(
   examId: string,
   questions: z.infer<typeof quizQuestionInputSchema>[]
 ) {
-  await query(`DELETE FROM questions WHERE exam_id = $1`, [examId]);
+  const keptQuestionIds: string[] = [];
+
   for (const q of questions) {
+    let savedId: string | undefined;
+
+    if (q.id) {
+      const updated = await queryOne<{ id: string }>(
+        `UPDATE questions
+         SET difficulty = $1,
+             question_type = $2,
+             question_text = $3,
+             options = $4::jsonb,
+             correct_option_index = $5,
+             programming_language = $6,
+             starter_code = $7,
+             expected_keywords = $8::jsonb,
+             reference_answer = $9,
+             explanation = $10
+         WHERE id = $11 AND exam_id = $12
+         RETURNING id`,
+        [
+          q.difficulty,
+          q.questionType || "quiz",
+          q.questionText,
+          JSON.stringify(q.options || []),
+          q.correctOptionIndex ?? 0,
+          q.programmingLanguage || null,
+          q.starterCode || null,
+          JSON.stringify(q.expectedKeywords || []),
+          q.referenceAnswer || null,
+          q.explanation || "Review course content for details.",
+          q.id,
+          examId,
+        ]
+      );
+      savedId = updated?.id;
+    }
+
+    if (!savedId) {
+      const inserted = await queryOne<{ id: string }>(
+        `INSERT INTO questions (
+           exam_id, difficulty, question_type, question_text, options,
+           correct_option_index, programming_language, starter_code,
+           expected_keywords, reference_answer, explanation
+         ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11)
+         RETURNING id`,
+        [
+          examId,
+          q.difficulty,
+          q.questionType || "quiz",
+          q.questionText,
+          JSON.stringify(q.options || []),
+          q.correctOptionIndex ?? 0,
+          q.programmingLanguage || null,
+          q.starterCode || null,
+          JSON.stringify(q.expectedKeywords || []),
+          q.referenceAnswer || null,
+          q.explanation || "Review course content for details.",
+        ]
+      );
+      savedId = inserted!.id;
+    }
+
+    keptQuestionIds.push(savedId);
+  }
+
+  if (keptQuestionIds.length > 0) {
     await query(
-      `INSERT INTO questions (
-         exam_id, difficulty, question_type, question_text, options,
-         correct_option_index, programming_language, starter_code,
-         expected_keywords, reference_answer, explanation
-       ) VALUES ($1, $2, $3, $4, $5::jsonb, $6, $7, $8, $9::jsonb, $10, $11)`,
-      [
-        examId,
-        q.difficulty,
-        q.questionType || "quiz",
-        q.questionText,
-        JSON.stringify(q.options || []),
-        q.correctOptionIndex ?? 0,
-        q.programmingLanguage || null,
-        q.starterCode || null,
-        JSON.stringify(q.expectedKeywords || []),
-        q.referenceAnswer || null,
-        q.explanation || "Review course content for details.",
-      ]
+      `DELETE FROM questions WHERE exam_id = $1 AND NOT (id = ANY($2::uuid[]))`,
+      [examId, keptQuestionIds]
     );
+  } else {
+    await query(`DELETE FROM questions WHERE exam_id = $1`, [examId]);
   }
 }
 

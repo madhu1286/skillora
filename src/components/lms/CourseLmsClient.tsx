@@ -208,6 +208,16 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     passBar: number;
     correctCount: number;
     totalQuestions: number;
+    results?: Array<{
+      questionId: string;
+      questionText?: string;
+      questionType?: string;
+      isCorrect: boolean;
+      selectedText?: string;
+      correctText?: string;
+      referenceAnswer?: string;
+      explanation?: string;
+    }>;
   } | null>(null);
 
   // Camera assessment state
@@ -303,8 +313,21 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     }
   };
 
-  const beginExam = (exam: LmsPayload["examinations"][0]) => {
-    if (exam.camera_required) {
+  const beginExam = async (exam: LmsPayload["examinations"][0]) => {
+    let targetExam = exam;
+    try {
+      const freshRes = await fetch(`/api/student/course/${encodeURIComponent(slug)}`);
+      if (freshRes.ok) {
+        const freshJson: LmsPayload = await freshRes.json();
+        setData(freshJson);
+        targetExam =
+          freshJson.examinations.find((e) => e.id === exam.id) || exam;
+      }
+    } catch {
+      // Fall back to already-loaded exam
+    }
+
+    if (targetExam.camera_required) {
       if (!cameraConsent) {
         toast({ type: "error", title: "Consent Required", description: "Please read the privacy notice and check consent first." });
         return;
@@ -319,21 +342,21 @@ export function CourseLmsClient({ slug }: { slug: string }) {
       }
     }
 
-    const validQuestions = (exam.questions || []).filter((q) => q && q.id);
+    const validQuestions = (targetExam.questions || []).filter((q) => q && q.id);
     if (validQuestions.length === 0) {
       toast({ type: "error", title: "Quiz Unavailable", description: "This quiz has no questions configured yet." });
       return;
     }
 
-    const qCopy = [...validQuestions].sort(() => Math.random() - 0.5);
     const initialAnswers: Record<string, number | string> = {};
-    const prepared = qCopy.map((q) => {
+    const prepared = validQuestions.map((q) => {
       const qType = (q.question_type || "quiz") as "quiz" | "text" | "programming";
       if (qType === "programming" && q.starter_code) {
         initialAnswers[q.id] = q.starter_code;
       } else if (qType === "text" || qType === "programming") {
         initialAnswers[q.id] = "";
       }
+      const parsedOptions = Array.isArray(q.options) ? q.options : [];
       return {
         id: q.id,
         question_type: qType,
@@ -342,25 +365,37 @@ export function CourseLmsClient({ slug }: { slug: string }) {
         starter_code: q.starter_code || null,
         shuffledOptions:
           qType === "quiz"
-            ? (q.options || [])
-                .map((text, origIndex) => ({ text, origIndex }))
-                .sort(() => Math.random() - 0.5)
+            ? parsedOptions.map((text, origIndex) => ({ text, origIndex }))
             : [],
       };
     });
 
-    setSelectedExamId(exam.id);
+    setSelectedExamId(targetExam.id);
     setShuffledQuestions(prepared);
     setExamAnswers(initialAnswers);
     setExamOutcome(null);
     setInterruptions(0);
     setIntegrityEvents([]);
-    setSecondsLeft(exam.duration_minutes * 60);
+    setSecondsLeft(targetExam.duration_minutes * 60);
     setExamStarted(true);
   };
 
   const submitExam = async () => {
     if (!data || !selectedExamId) return;
+    const answerMeta = shuffledQuestions.map((q) => {
+      const val = examAnswers[q.id];
+      const matchedOpt =
+        q.question_type === "quiz"
+          ? q.shuffledOptions.find((o) => o.origIndex === Number(val))
+          : undefined;
+      return {
+        questionId: q.id,
+        questionText: q.question_text,
+        value: val,
+        selectedText: matchedOpt?.text,
+      };
+    });
+
     const res = await fetch("/api/student/exams/submit", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -368,6 +403,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
         examId: selectedExamId,
         courseId: data.course.id,
         answers: examAnswers,
+        answerMeta,
         cameraConsent,
         verificationMethod,
         snapshotDataUrl: snapshotUrl,
@@ -1082,19 +1118,64 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {!examStarted ? (
                 <>
                   {examOutcome && (
-                    <Card className="p-6 border-cyan-400 space-y-2">
-                      <Badge variant={examOutcome.passed ? "success" : "danger"}>
-                        {examOutcome.passed ? "EXAM PASSED" : "BELOW 75% PASS BAR"}
-                      </Badge>
-                      <h3 className="text-xl font-extrabold">
-                        Score: {examOutcome.scorePercent}% ({examOutcome.correctCount}/{examOutcome.totalQuestions})
-                      </h3>
-                      <p className="text-xs text-slate-500">
-                        Mandatory Passing Score: {examOutcome.passBar}%.{" "}
-                        {examOutcome.passed
-                          ? "Great job! Your score is recorded."
-                          : "Please review the module and retake the exam."}
-                      </p>
+                    <Card className="p-6 border-cyan-400 space-y-4">
+                      <div className="space-y-2">
+                        <Badge variant={examOutcome.passed ? "success" : "danger"}>
+                          {examOutcome.passed ? "EXAM PASSED" : "BELOW 75% PASS BAR"}
+                        </Badge>
+                        <h3 className="text-xl font-extrabold">
+                          Score: {examOutcome.scorePercent}% ({examOutcome.correctCount}/{examOutcome.totalQuestions})
+                        </h3>
+                        <p className="text-xs text-slate-500">
+                          Mandatory Passing Score: {examOutcome.passBar}%.{" "}
+                          {examOutcome.passed
+                            ? "Great job! Your score is recorded."
+                            : "Review the breakdown below and retake the quiz."}
+                        </p>
+                      </div>
+
+                      {examOutcome.results && examOutcome.results.length > 0 && (
+                        <div className="space-y-2 pt-2 border-t border-slate-200 dark:border-slate-800 max-h-96 overflow-y-auto">
+                          {examOutcome.results.map((r, idx) => (
+                            <div
+                              key={r.questionId}
+                              className={`rounded-lg p-3 text-xs border ${
+                                r.isCorrect
+                                  ? "border-emerald-200 dark:border-emerald-800 bg-emerald-50/60 dark:bg-emerald-950/20"
+                                  : "border-rose-200 dark:border-rose-800 bg-rose-50/60 dark:bg-rose-950/20"
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 font-bold">
+                                <span>
+                                  {idx + 1}. {r.questionText || `Question ${idx + 1}`}
+                                </span>
+                                <span
+                                  className={
+                                    r.isCorrect ? "text-emerald-600" : "text-rose-600"
+                                  }
+                                >
+                                  {r.isCorrect ? "Correct" : "Incorrect"}
+                                </span>
+                              </div>
+                              {!r.isCorrect && r.selectedText && (
+                                <p className="mt-1 text-slate-600 dark:text-slate-400">
+                                  Your answer: <strong>{r.selectedText}</strong>
+                                </p>
+                              )}
+                              {!r.isCorrect && r.correctText && (
+                                <p className="mt-0.5 text-emerald-700 dark:text-emerald-300">
+                                  Correct answer: <strong>{r.correctText}</strong>
+                                </p>
+                              )}
+                              {!r.isCorrect && r.referenceAnswer && (
+                                <p className="mt-0.5 text-slate-600 dark:text-slate-300">
+                                  Expected key points: {r.referenceAnswer}
+                                </p>
+                              )}
+                            </div>
+                          ))}
+                        </div>
+                      )}
                     </Card>
                   )}
 
