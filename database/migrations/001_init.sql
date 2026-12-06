@@ -57,6 +57,8 @@ CREATE TABLE IF NOT EXISTS student_profiles (
 CREATE TABLE IF NOT EXISTS faculty_profiles (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   user_id UUID NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  institution_name TEXT,
+  id_card_url TEXT,
   qualification TEXT,
   experience_years INTEGER NOT NULL DEFAULT 0,
   specialization TEXT,

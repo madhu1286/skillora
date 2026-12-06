@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { query, queryOne } from "@/lib/db";
+import { ensureFacultyVerificationColumns, query, queryOne } from "@/lib/db";
 import {
   hashPassword,
   setSessionCookie,
@@ -25,6 +25,8 @@ const registerSchema = z.object({
   qualification: z.string().optional(),
   specialization: z.string().optional(),
   experienceYears: z.coerce.number().min(0).max(70).optional(),
+  institutionName: z.string().optional(),
+  idCardUrl: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -59,6 +61,16 @@ export async function POST(req: NextRequest) {
     }
 
     const role = parsed.data.accountType;
+    if (role === "faculty" && !parsed.data.idCardUrl?.trim()) {
+      return NextResponse.json(
+        {
+          error:
+            "Please upload your Institution ID Card so an Admin can verify your faculty account.",
+        },
+        { status: 400 }
+      );
+    }
+
     // Students activate immediately; Faculty and Mentor accounts require Admin verification!
     const requiresAdminVerification = role === "faculty" || role === "mentor";
     const status = requiresAdminVerification ? "pending_verification" : "active";
@@ -157,11 +169,14 @@ export async function POST(req: NextRequest) {
 
     // Faculty or Mentor registration: store credentials & wait for Admin acceptance
     if (role === "faculty") {
+      await ensureFacultyVerificationColumns();
       await query(
-        `INSERT INTO faculty_profiles (user_id, qualification, experience_years, specialization)
-         VALUES ($1, $2, $3, $4)`,
+        `INSERT INTO faculty_profiles (user_id, institution_name, id_card_url, qualification, experience_years, specialization)
+         VALUES ($1, $2, $3, $4, $5, $6)`,
         [
           user.id,
+          parsed.data.institutionName?.trim() || null,
+          parsed.data.idCardUrl?.trim() || null,
           parsed.data.qualification || "Faculty Instructor",
           parsed.data.experienceYears ?? 0,
           parsed.data.specialization || "Courses, Internships & Workshops",

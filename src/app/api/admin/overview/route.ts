@@ -1,10 +1,11 @@
 import { NextResponse } from "next/server";
-import { query, queryOne } from "@/lib/db";
+import { ensureFacultyVerificationColumns, query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 
 export async function GET() {
   try {
     await requireRole(["admin"]);
+    await ensureFacultyVerificationColumns();
 
     const [
       counts,
@@ -66,9 +67,12 @@ export async function GET() {
       `),
       query(
         `SELECT u.id, u.email, u.full_name, u.role, u.status, u.email_verified, u.phone, u.created_at::text,
-                sp.college_name, sp.skill_points
+                sp.college_name, sp.skill_points,
+                fp.institution_name, fp.id_card_url, fp.qualification AS faculty_qualification,
+                fp.specialization AS faculty_specialization, fp.experience_years AS faculty_experience_years
          FROM users u
          LEFT JOIN student_profiles sp ON sp.user_id = u.id
+         LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
          ORDER BY u.created_at DESC`
       ),
       query(

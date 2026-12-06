@@ -6,7 +6,17 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { Building2, CheckCircle2, Clock, MapPin, UserPlus } from "lucide-react";
+import {
+  Building2,
+  CheckCircle2,
+  Clock,
+  FileBadge2,
+  Loader2,
+  MapPin,
+  Trash2,
+  Upload,
+  UserPlus,
+} from "lucide-react";
 import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -32,6 +42,8 @@ const registerSchema = z
     qualification: z.string().optional(),
     specialization: z.string().optional(),
     experienceYears: z.string().optional(),
+    institutionName: z.string().optional(),
+    idCardUrl: z.string().optional(),
     password: z.string().min(8, "Password must be at least 8 characters"),
     confirmPassword: z.string().min(8, "Please confirm your password"),
   })
@@ -57,7 +69,9 @@ function RegisterContent() {
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
   const [customCityMode, setCustomCityMode] = useState(false);
+  const [uploadingIdCard, setUploadingIdCard] = useState(false);
   const collegeContainerRef = useRef<HTMLDivElement | null>(null);
+  const idCardInputRef = useRef<HTMLInputElement | null>(null);
 
   const {
     register,
@@ -71,17 +85,21 @@ function RegisterContent() {
       collegeName: "",
       place: "",
       state: "",
+      institutionName: "",
+      idCardUrl: "",
     },
   });
 
   const collegeValue = watch("collegeName") || "";
   const cityValue = watch("place") || "";
   const stateValue = watch("state") || "";
+  const idCardValue = watch("idCardUrl") || "";
 
   useEffect(() => {
     register("collegeName");
     register("place");
     register("state");
+    register("idCardUrl");
   }, [register]);
 
   const availableCities = useMemo(() => {
@@ -119,7 +137,49 @@ function RegisterContent() {
       .slice(0, 12);
   }, [collegeValue, cityValue, stateValue]);
 
+  const handleIdCardUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setUploadingIdCard(true);
+    try {
+      const fd = new FormData();
+      fd.append("file", file);
+      const res = await fetch("/api/upload/id-card", {
+        method: "POST",
+        body: fd,
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "ID card upload failed");
+      setValue("idCardUrl", data.url, { shouldDirty: true });
+      toast({
+        type: "success",
+        title: "Institution ID Card Uploaded",
+        description: "Admin will be able to open and verify your ID card.",
+      });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Upload Failed",
+        description:
+          err instanceof Error ? err.message : "Could not upload ID card",
+      });
+    } finally {
+      setUploadingIdCard(false);
+      if (idCardInputRef.current) idCardInputRef.current.value = "";
+    }
+  };
+
   const onSubmit = async (values: RegisterValues) => {
+    if (accountType === "faculty" && !values.idCardUrl?.trim()) {
+      toast({
+        type: "error",
+        title: "Institution ID Card Required",
+        description:
+          "Please upload your Institution ID Card so an Admin can verify your faculty request.",
+      });
+      return;
+    }
+
     setSubmitting(true);
     try {
       const res = await fetch("/api/auth/register", {
@@ -136,6 +196,8 @@ function RegisterContent() {
           qualification: values.qualification,
           specialization: values.specialization,
           experienceYears: values.experienceYears ? Number(values.experienceYears) : undefined,
+          institutionName: values.institutionName,
+          idCardUrl: values.idCardUrl,
           password: values.password,
         }),
       });
@@ -475,32 +537,126 @@ function RegisterContent() {
                     </div>
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
-                      <label className="text-xs font-semibold">Qualification</label>
-                      <Input
-                        placeholder="e.g. M.Tech / B.Tech"
-                        className="mt-1"
-                        {...register("qualification")}
-                      />
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                      <div>
+                        <label className="text-xs font-semibold">Qualification</label>
+                        <Input
+                          placeholder="e.g. M.Tech / B.Tech"
+                          className="mt-1"
+                          {...register("qualification")}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold">Specialization</label>
+                        <Input
+                          placeholder="e.g. Full Stack / AI"
+                          className="mt-1"
+                          {...register("specialization")}
+                        />
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold">Experience (yrs)</label>
+                        <Input
+                          type="number"
+                          placeholder="3"
+                          className="mt-1"
+                          {...register("experienceYears")}
+                        />
+                      </div>
                     </div>
-                    <div>
-                      <label className="text-xs font-semibold">Specialization</label>
-                      <Input
-                        placeholder="e.g. Full Stack / AI"
-                        className="mt-1"
-                        {...register("specialization")}
-                      />
-                    </div>
-                    <div>
-                      <label className="text-xs font-semibold">Experience (yrs)</label>
-                      <Input
-                        type="number"
-                        placeholder="3"
-                        className="mt-1"
-                        {...register("experienceYears")}
-                      />
-                    </div>
+
+                    {accountType === "faculty" && (
+                      <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 p-3.5 space-y-3">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 items-start">
+                          <div>
+                            <label className="text-xs font-semibold">
+                              Institution / College Name
+                            </label>
+                            <Input
+                              placeholder="e.g. RV College of Engineering"
+                              className="mt-1"
+                              {...register("institutionName")}
+                            />
+                          </div>
+
+                          <div>
+                            <label className="text-xs font-semibold">
+                              Upload Institution ID Card * (Photo or PDF)
+                            </label>
+                            <input
+                              ref={idCardInputRef}
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp,application/pdf,.png,.jpg,.jpeg,.webp,.pdf"
+                              onChange={handleIdCardUpload}
+                              className="hidden"
+                            />
+                            <div className="mt-1 flex flex-wrap items-center gap-2">
+                              <Button
+                                type="button"
+                                size="sm"
+                                variant="outline"
+                                disabled={uploadingIdCard}
+                                onClick={() => idCardInputRef.current?.click()}
+                              >
+                                {uploadingIdCard ? (
+                                  <>
+                                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                                    Uploading...
+                                  </>
+                                ) : (
+                                  <>
+                                    <Upload className="h-3.5 w-3.5" />
+                                    {idCardValue ? "Replace ID Card" : "Upload ID Card"}
+                                  </>
+                                )}
+                              </Button>
+                              {idCardValue && (
+                                <>
+                                  <a
+                                    href={idCardValue}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="inline-flex items-center gap-1 text-xs font-semibold text-violet-700 dark:text-cyan-400 hover:underline"
+                                  >
+                                    <FileBadge2 className="h-3.5 w-3.5" />
+                                    Preview
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      setValue("idCardUrl", "", { shouldDirty: true })
+                                    }
+                                    className="inline-flex items-center gap-1 text-xs text-rose-500 hover:underline cursor-pointer"
+                                  >
+                                    <Trash2 className="h-3 w-3" />
+                                  </button>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                        </div>
+
+                        {idCardValue &&
+                          !/\.pdf(\?.*)?$/i.test(idCardValue) && (
+                            <div className="flex items-center gap-3 pt-1">
+                              <img
+                                src={idCardValue}
+                                alt="Uploaded Institution ID Card preview"
+                                className="h-20 w-32 rounded-lg object-cover border border-slate-200 dark:border-slate-700 bg-white"
+                              />
+                              <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                                ID Card attached — Admin can open and verify it before approving your account.
+                              </p>
+                            </div>
+                          )}
+                        {idCardValue && /\.pdf(\?.*)?$/i.test(idCardValue) && (
+                          <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium">
+                            PDF ID Card attached — Admin can open and verify it before approving your account.
+                          </p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
 

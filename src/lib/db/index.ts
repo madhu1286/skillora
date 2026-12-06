@@ -150,3 +150,15 @@ export async function resetDatabaseForTests(): Promise<void> {
   globalForDb.__skilloraBootstrapPromise = undefined;
   await ensureDatabaseReady();
 }
+
+let facultyColumnsEnsured = false;
+
+export async function ensureFacultyVerificationColumns(): Promise<void> {
+  if (facultyColumnsEnsured) return;
+  await ensureDatabaseReady();
+  await execSql(`
+    ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS institution_name TEXT;
+    ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
+  `);
+  facultyColumnsEnsured = true;
+}
