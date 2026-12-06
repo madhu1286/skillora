@@ -1,12 +1,21 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { GraduationCap, Lock, LogIn, Shield, UserCheck, UserPlus } from "lucide-react";
+import {
+  GraduationCap,
+  LayoutDashboard,
+  Lock,
+  LogIn,
+  LogOut,
+  Shield,
+  UserCheck,
+  UserPlus,
+} from "lucide-react";
 import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -14,6 +23,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
+import type { SessionUser } from "@/types";
 
 const schema = z.object({
   email: z.string().email("Enter a valid email"),
@@ -54,6 +64,16 @@ function LoginContent() {
   const params = useSearchParams();
   const { toast } = useToast();
   const [submitting, setSubmitting] = useState(false);
+  const [activeUser, setActiveUser] = useState<SessionUser | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.user) setActiveUser(data.user as SessionUser);
+      })
+      .catch(() => {});
+  }, []);
 
   const nextParam = params.get("next") || "";
   const initialTab: PortalTab = nextParam.startsWith("/admin")
@@ -123,6 +143,39 @@ function LoginContent() {
               Choose your portal below and sign in with your own registered email and password.
             </p>
           </div>
+
+          {activeUser && (
+            <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="text-xs">
+                <p className="font-bold text-emerald-900 dark:text-emerald-200">
+                  Already signed in as {activeUser.full_name} ({activeUser.role.toUpperCase()})
+                </p>
+                <p className="text-emerald-700 dark:text-emerald-300/80">
+                  {activeUser.email}
+                </p>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <Link href={`/${activeUser.role}`}>
+                  <Button type="button" size="sm" variant="primary">
+                    <LayoutDashboard className="h-3.5 w-3.5" />
+                    Open Dashboard
+                  </Button>
+                </Link>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  onClick={async () => {
+                    await fetch("/api/auth/logout", { method: "POST" });
+                    setActiveUser(null);
+                  }}
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  Switch
+                </Button>
+              </div>
+            </div>
+          )}
 
           {/* 3-Portal Switcher: Student, Faculty/Mentor, Admin */}
           <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 p-1.5">
