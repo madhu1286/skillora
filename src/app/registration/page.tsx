@@ -22,6 +22,43 @@ import { LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { formatCurrency } from "@/lib/utils";
 
+interface RazorpayCheckoutResponse {
+  razorpay_payment_id: string;
+  razorpay_order_id: string;
+  razorpay_signature: string;
+}
+
+interface RazorpayWindow {
+  Razorpay?: new (options: Record<string, unknown>) => {
+    open: () => void;
+    on: (event: string, cb: (resp: { error?: { description?: string } }) => void) => void;
+  };
+}
+
+function loadRazorpayCheckoutScript(): Promise<boolean> {
+  return new Promise((resolve) => {
+    const win = window as unknown as RazorpayWindow;
+    if (win.Razorpay) {
+      resolve(true);
+      return;
+    }
+    const existing = document.querySelector<HTMLScriptElement>(
+      'script[src="https://checkout.razorpay.com/v1/checkout.js"]'
+    );
+    if (existing) {
+      existing.addEventListener("load", () => resolve(true));
+      existing.addEventListener("error", () => resolve(false));
+      return;
+    }
+    const script = document.createElement("script");
+    script.src = "https://checkout.razorpay.com/v1/checkout.js";
+    script.async = true;
+    script.onload = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.body.appendChild(script);
+  });
+}
+
 interface CourseOpt {
   id: string;
   course_code: string;
@@ -78,6 +115,9 @@ function RegistrationWizard() {
   const [orderInfo, setOrderInfo] = useState<{
     orderId: string;
     amountInr: number;
+    amountPaise?: number;
+    currency?: string;
+    keyId?: string;
     mode: string;
     receipt: string;
     testCheckoutCredentials?: { paymentId?: string; signature?: string };
@@ -188,40 +228,117 @@ function RegistrationWizard() {
     }
   };
 
+  const submitVerification = async (params: {
+    orderId: string;
+    paymentId: string;
+    signature: string;
+    outcome?: "paid" | "failed" | "pending";
+  }) => {
+    const res = await fetch("/api/payments/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        orderId: params.orderId,
+        paymentId: params.paymentId,
+        signature: params.signature,
+        paymentMethod,
+        simulatedOutcome:
+          orderInfo?.mode === "test_mode" ? params.outcome : undefined,
+      }),
+    });
+    const data = await res.json();
+    if (!res.ok || !data.verified) {
+      toast({
+        type: "error",
+        title: data.status === "pending" ? "Payment Pending" : "Payment Failed",
+        description:
+          data.error || data.message || "Course access remains locked.",
+      });
+      return;
+    }
+    setVerifiedReceipt({
+      receiptNumber: data.receiptNumber,
+      transactionRef: data.transactionRef,
+      courseSlug: data.courseSlug,
+    });
+    setStep(6);
+    toast({
+      type: "success",
+      title: "Enrollment Confirmed!",
+      description: `Receipt ${data.receiptNumber} verified.`,
+    });
+  };
+
   const handleVerifyPayment = async (outcome: "paid" | "failed" | "pending") => {
     if (!orderInfo) return;
-    setBusy(true);
-    try {
-      const res = await fetch("/api/payments/verify", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          orderId: orderInfo.orderId,
-          paymentId: orderInfo.testCheckoutCredentials?.paymentId || `pay_${Date.now()}`,
-          signature: orderInfo.testCheckoutCredentials?.signature || "invalid",
-          paymentMethod,
-          simulatedOutcome: orderInfo.mode === "test_mode" ? outcome : undefined,
-        }),
-      });
-      const data = await res.json();
-      if (!res.ok || !data.verified) {
+
+    if (orderInfo.mode === "razorpay" && outcome === "paid") {
+      setBusy(true);
+      const loaded = await loadRazorpayCheckoutScript();
+      const win = window as unknown as RazorpayWindow;
+      if (!loaded || !win.Razorpay) {
+        setBusy(false);
         toast({
           type: "error",
-          title: data.status === "pending" ? "Payment Pending" : "Payment Failed",
-          description: data.error || data.message || "Course access remains locked.",
+          title: "Razorpay Checkout Unavailable",
+          description: "Could not load checkout.razorpay.com. Please check your connection and try again.",
         });
         return;
       }
-      setVerifiedReceipt({
-        receiptNumber: data.receiptNumber,
-        transactionRef: data.transactionRef,
-        courseSlug: data.courseSlug,
+
+      const rzp = new win.Razorpay({
+        key: orderInfo.keyId || razorpayConfig.keyId,
+        amount: orderInfo.amountPaise || Math.round(orderInfo.amountInr * 100),
+        currency: orderInfo.currency || "INR",
+        name: "SKILLORA",
+        description: selectedCourse?.title || "Course Enrollment",
+        order_id: orderInfo.orderId,
+        prefill: {
+          name: form.fullName,
+          email: form.gmail,
+          contact: form.phone,
+        },
+        notes: {
+          receipt: orderInfo.receipt,
+          courseCode: selectedCourse?.course_code || "",
+        },
+        theme: { color: "#6d28d9" },
+        handler: async (resp: RazorpayCheckoutResponse) => {
+          try {
+            await submitVerification({
+              orderId: resp.razorpay_order_id,
+              paymentId: resp.razorpay_payment_id,
+              signature: resp.razorpay_signature,
+            });
+          } finally {
+            setBusy(false);
+          }
+        },
+        modal: {
+          ondismiss: () => setBusy(false),
+        },
       });
-      setStep(6);
-      toast({
-        type: "success",
-        title: "Enrollment Confirmed!",
-        description: `Receipt ${data.receiptNumber} verified.`,
+      rzp.on("payment.failed", (resp) => {
+        setBusy(false);
+        toast({
+          type: "error",
+          title: "Payment Failed",
+          description:
+            resp.error?.description || "Payment was not completed.",
+        });
+      });
+      rzp.open();
+      return;
+    }
+
+    setBusy(true);
+    try {
+      await submitVerification({
+        orderId: orderInfo.orderId,
+        paymentId:
+          orderInfo.testCheckoutCredentials?.paymentId || `pay_${Date.now()}`,
+        signature: orderInfo.testCheckoutCredentials?.signature || "invalid",
+        outcome,
       });
     } finally {
       setBusy(false);
@@ -506,7 +623,11 @@ function RegistrationWizard() {
             </p>
           </div>
 
-          {orderInfo.mode === "test_mode" && (
+          {orderInfo.mode === "razorpay" ? (
+            <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-900 dark:text-emerald-200">
+              Razorpay Secure Checkout is active — clicking below opens Razorpay for UPI (Google Pay, PhonePe, Paytm), Debit/Credit Cards, and Netbanking, with HMAC-SHA256 verification before enrollment activates.
+            </div>
+          ) : (
             <div className="rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-800 p-3 text-xs text-cyan-900 dark:text-cyan-200">
               Razorpay API keys are not set in <code>.env.local</code>, so checkout is running in transparent Local Test Mode with real backend HMAC-SHA256 signature verification. Add <code>RAZORPAY_KEY_ID</code> and <code>RAZORPAY_KEY_SECRET</code> for live Razorpay charges.
             </div>

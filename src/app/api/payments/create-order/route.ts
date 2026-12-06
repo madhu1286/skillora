@@ -5,6 +5,7 @@ import { AuthError, requireUser } from "@/lib/auth/session";
 import {
   computeRazorpaySignature,
   createPaymentOrder,
+  getRazorpayPublicConfig,
 } from "@/lib/payments/razorpay";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -154,6 +155,7 @@ export async function POST(req: NextRequest) {
       amountInr: amount,
       currency: order.currency,
       mode: order.mode,
+      keyId: getRazorpayPublicConfig().keyId,
       receipt,
       testCheckoutCredentials:
         order.mode === "test_mode"
