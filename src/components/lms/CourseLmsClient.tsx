@@ -26,6 +26,7 @@ import {
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { BackButton } from "@/components/ui/back-button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { isDirectVideoUrl } from "@/components/ui/video-uploader";
@@ -521,9 +522,10 @@ export function CourseLmsClient({ slug }: { slug: string }) {
       {/* Top Bar */}
       <header className="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 h-16 flex items-center justify-between">
         <div className="flex items-center gap-3 min-w-0">
+          <BackButton fallbackHref="/student" />
           <Link href="/student">
             <Button variant="ghost" size="sm">
-              <ArrowLeft className="h-4 w-4" /> Portal
+              Portal
             </Button>
           </Link>
           <div className="truncate">
