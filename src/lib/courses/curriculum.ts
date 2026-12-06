@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { query, queryOne } from "@/lib/db";
+import { ensureCourseCurriculumColumns, query, queryOne } from "@/lib/db";
 
 export const quizQuestionInputSchema = z.object({
   id: z.string().uuid().optional(),
@@ -74,6 +74,7 @@ export function buildDefaultModuleQuizQuestions(moduleTitle: string): z.infer<ty
 }
 
 export async function getCourseCurriculum(courseId: string) {
+  await ensureCourseCurriculumColumns();
   const course = await queryOne<{
     id: string;
     title: string;
@@ -256,6 +257,7 @@ export async function saveCourseCurriculum(
   actorId: string,
   replaceMissing = false
 ) {
+  await ensureCourseCurriculumColumns();
   const effectiveModuleCount = Math.max(payload.moduleCount ?? 0, payload.modules.length);
   await query(`UPDATE courses SET module_count = $1, updated_at = NOW() WHERE id = $2`, [
     effectiveModuleCount,

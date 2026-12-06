@@ -101,6 +101,18 @@ export async function ensureDatabaseReady(): Promise<void> {
           `SELECT to_regclass('public.users')::text AS tbl`
         );
         if (existingSchema.rows[0]?.tbl) {
+          await driver.exec(`
+            ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS institution_name TEXT;
+            ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
+            ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
+            ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
+            DO $$
+            BEGIN
+              ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
+              ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+            EXCEPTION WHEN duplicate_object THEN NULL;
+            END $$;
+          `);
           return;
         }
       }
@@ -171,8 +183,12 @@ export async function ensureCourseCurriculumColumns(): Promise<void> {
   await execSql(`
     ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
-    ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
-    ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+    DO $$
+    BEGIN
+      ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
+      ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+    EXCEPTION WHEN duplicate_object THEN NULL;
+    END $$;
   `);
   curriculumColumnsEnsured = true;
 }

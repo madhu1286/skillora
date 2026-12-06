@@ -322,9 +322,12 @@ export function CourseCurriculumBuilder({
             type="number"
             min={0}
             max={24}
-            placeholder="e.g. 4"
-            value={value.moduleCount}
-            onChange={(e) => handleModuleCountChange(parseInt(e.target.value || "0", 10))}
+            placeholder="0 (e.g. 3)"
+            value={value.moduleCount > 0 ? String(value.moduleCount) : ""}
+            onChange={(e) => {
+              const raw = e.target.value.replace(/^0+(?=\d)/, "");
+              handleModuleCountChange(raw === "" ? 0 : parseInt(raw, 10));
+            }}
             className="mt-1 bg-white dark:bg-slate-950"
           />
           <p className="text-[11px] text-slate-500 mt-1">

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { query, queryOne } from "@/lib/db";
+import { query, queryOne, ensureCourseCurriculumColumns } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
 import { sendEmail, createNotification } from "@/lib/notifications";
@@ -30,6 +30,7 @@ const createCourseSchema = z.object({
 export async function POST(req: NextRequest) {
   try {
     const admin = await requireRole(["admin"]);
+    await ensureCourseCurriculumColumns();
     const body = await req.json();
     const parsed = createCourseSchema.safeParse(body);
     if (!parsed.success) {
@@ -100,11 +101,22 @@ export async function POST(req: NextRequest) {
     revalidatePublicPages();
 
     return NextResponse.json({ id: row!.id, message: "Course created" }, { status: 201 });
-  } catch (err) {
+  } catch (err: unknown) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    return NextResponse.json({ error: "Failed to create course" }, { status: 500 });
+    console.error("[admin/courses] POST error:", err);
+    const pgErr = err as { code?: string; message?: string };
+    if (pgErr?.code === "23505") {
+      return NextResponse.json(
+        { error: "A course with this Course Code already exists." },
+        { status: 409 }
+      );
+    }
+    return NextResponse.json(
+      { error: pgErr?.message || "Failed to create course" },
+      { status: 500 }
+    );
   }
 }
 
