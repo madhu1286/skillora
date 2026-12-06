@@ -24,6 +24,7 @@ import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Textarea } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/states";
+import { isDirectVideoUrl } from "@/components/ui/video-uploader";
 import { useToast } from "@/components/ui/toast";
 
 interface LmsPayload {
@@ -523,11 +524,32 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     </div>
 
                     {lesson.video_url && (
-                      <video
-                        controls
-                        src={lesson.video_url}
-                        className="w-full rounded-xl bg-black max-h-72"
-                      />
+                      isDirectVideoUrl(lesson.video_url) ? (
+                        <video
+                          controls
+                          preload="metadata"
+                          src={lesson.video_url}
+                          className="w-full rounded-xl bg-black max-h-80"
+                        />
+                      ) : (
+                        <div className="space-y-2">
+                          <video
+                            controls
+                            preload="metadata"
+                            src={lesson.video_url}
+                            className="w-full rounded-xl bg-black max-h-72"
+                          />
+                          <a
+                            href={lesson.video_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-cyan-400 hover:underline"
+                          >
+                            <PlayCircle className="h-4 w-4" />
+                            Open Video / Live Session Link
+                          </a>
+                        </div>
+                      )
                     )}
                     {lesson.text_content && (
                       <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">

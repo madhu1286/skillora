@@ -5,7 +5,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { AuthError, requireUser } from "@/lib/auth/session";
 
-const ALLOWED_TYPES: Record<string, string> = {
+const IMAGE_TYPES: Record<string, string> = {
   "image/jpeg": "jpg",
   "image/png": "png",
   "image/webp": "webp",
@@ -13,7 +13,16 @@ const ALLOWED_TYPES: Record<string, string> = {
   "image/svg+xml": "svg",
 };
 
-const MAX_BYTES = 4 * 1024 * 1024; // 4 MB
+const VIDEO_TYPES: Record<string, string> = {
+  "video/mp4": "mp4",
+  "video/webm": "webm",
+  "video/quicktime": "mov",
+  "video/ogg": "ogg",
+  "video/x-m4v": "m4v",
+};
+
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
+const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export async function POST(req: NextRequest) {
   try {
@@ -22,20 +31,34 @@ export async function POST(req: NextRequest) {
     const file = formData.get("file");
 
     if (!(file instanceof File)) {
-      return NextResponse.json({ error: "Image file is required" }, { status: 400 });
+      return NextResponse.json({ error: "File is required" }, { status: 400 });
     }
 
-    const ext = ALLOWED_TYPES[file.type];
+    const imgExt = IMAGE_TYPES[file.type];
+    const vidExt =
+      VIDEO_TYPES[file.type] ||
+      file.name.toLowerCase().match(/\.(mp4|webm|mov|m4v|ogg)$/)?.[1];
+    const isVideo = Boolean(!imgExt && vidExt);
+    const ext = imgExt || vidExt;
+
     if (!ext) {
       return NextResponse.json(
-        { error: "Unsupported image format. Use PNG, JPG, WEBP, GIF, or SVG." },
+        {
+          error:
+            "Unsupported file format. Use PNG, JPG, WEBP, GIF, SVG for images or MP4, WebM, MOV, M4V, OGG for videos.",
+        },
         { status: 400 }
       );
     }
 
-    if (file.size > MAX_BYTES) {
+    const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    if (file.size > maxBytes) {
       return NextResponse.json(
-        { error: "Image size must be 4 MB or smaller." },
+        {
+          error: isVideo
+            ? "Video size must be 50 MB or smaller."
+            : "Image size must be 4 MB or smaller.",
+        },
         { status: 400 }
       );
     }
@@ -57,14 +80,18 @@ export async function POST(req: NextRequest) {
         const bucket = "skillora-media";
         const { data: buckets } = await supabase.storage.listBuckets();
         if (!buckets?.some((b) => b.name === bucket)) {
-          await supabase.storage.createBucket(bucket, { public: true });
+          await supabase.storage.createBucket(bucket, {
+            public: true,
+            fileSizeLimit: MAX_VIDEO_BYTES,
+          });
         }
 
-        const storagePath = `images/${fileName}`;
+        const folder = isVideo ? "videos" : "images";
+        const storagePath = `${folder}/${fileName}`;
         const { error: upErr } = await supabase.storage
           .from(bucket)
           .upload(storagePath, buffer, {
-            contentType: file.type,
+            contentType: file.type || (isVideo ? "video/mp4" : "image/png"),
             upsert: true,
           });
 
@@ -83,7 +110,10 @@ export async function POST(req: NextRequest) {
 
     if (process.env.VERCEL === "1") {
       return NextResponse.json(
-        { error: "Supabase Storage upload failed. Check NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel." },
+        {
+          error:
+            "Supabase Storage upload failed. Check NEXT_PUBLIC_SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY in Vercel.",
+        },
         { status: 500 }
       );
     }
@@ -100,7 +130,7 @@ export async function POST(req: NextRequest) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error("Image upload error:", err);
-    return NextResponse.json({ error: "Image upload failed" }, { status: 500 });
+    console.error("File upload error:", err);
+    return NextResponse.json({ error: "File upload failed" }, { status: 500 });
   }
 }

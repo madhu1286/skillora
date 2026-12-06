@@ -15,6 +15,7 @@ import { PortalShell, type PortalNavItem } from "@/components/layouts/PortalShel
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { VideoUploader } from "@/components/ui/video-uploader";
 import { EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
 import { formatDate } from "@/lib/utils";
@@ -243,14 +244,30 @@ export function FacultyPortalClient({ user }: { user: SessionUser }) {
                   <option value="live">Live Teaching Session</option>
                   <option value="lab">Guided Lab</option>
                 </Select>
-                <Input
-                  placeholder="Video / Live Link"
+                <VideoUploader
+                  label={
+                    lessonForm.lessonType === "live"
+                      ? "Live Session Link or Local Video"
+                      : "Lecture Video (Upload Local or Link)"
+                  }
                   value={lessonForm.videoUrl}
-                  onChange={(e) => setLessonForm({ ...lessonForm, videoUrl: e.target.value })}
+                  onChange={(url) =>
+                    setLessonForm({ ...lessonForm, videoUrl: url })
+                  }
+                  placeholder="Video / Live Link"
+                  isLiveSession={lessonForm.lessonType === "live"}
                 />
                 <Button
                   size="sm"
-                  onClick={() => facultyAction({ action: "create_lesson", ...lessonForm }, "Lecture Added")}
+                  onClick={async () => {
+                    const ok = await facultyAction(
+                      { action: "create_lesson", ...lessonForm },
+                      "Lecture Added"
+                    );
+                    if (ok) {
+                      setLessonForm((p) => ({ ...p, title: "", videoUrl: "" }));
+                    }
+                  }}
                 >
                   Publish Lecture
                 </Button>
