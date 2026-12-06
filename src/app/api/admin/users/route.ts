@@ -4,6 +4,7 @@ import { query, queryOne } from "@/lib/db";
 import { AuthError, hashPassword, requireRole } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
 import { createNotification, sendEmail } from "@/lib/notifications";
+import { getSupabaseAdminClient } from "@/lib/supabase";
 import { slugify } from "@/lib/utils";
 
 const createUserSchema = z.object({
@@ -24,6 +25,10 @@ const patchUserSchema = z.object({
   role: z.enum(["admin", "student", "faculty", "mentor", "staff"]).optional(),
   fullName: z.string().min(2).optional(),
   phone: z.string().optional(),
+});
+
+const deleteUserSchema = z.object({
+  userId: z.string().uuid(),
 });
 
 export async function POST(req: NextRequest) {
@@ -211,5 +216,88 @@ export async function PATCH(req: NextRequest) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     return NextResponse.json({ error: "Failed to update user" }, { status: 500 });
+  }
+}
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const admin = await requireRole(["admin"]);
+    const body = await req.json();
+    const parsed = deleteUserSchema.safeParse(body);
+    if (!parsed.success) {
+      return NextResponse.json({ error: "Valid userId is required" }, { status: 400 });
+    }
+
+    const { userId } = parsed.data;
+    if (userId === admin.id) {
+      return NextResponse.json(
+        { error: "You cannot delete your own active Admin account." },
+        { status: 400 }
+      );
+    }
+
+    const target = await queryOne<{
+      id: string;
+      email: string;
+      full_name: string;
+      role: string;
+    }>(`SELECT id, email, full_name, role FROM users WHERE id = $1`, [userId]);
+
+    if (!target) {
+      return NextResponse.json({ error: "User not found" }, { status: 404 });
+    }
+
+    if (target.role === "admin") {
+      const otherAdmins = await queryOne<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM users WHERE role = 'admin' AND status = 'active' AND id <> $1`,
+        [userId]
+      );
+      if ((otherAdmins?.cnt ?? 0) < 1) {
+        return NextResponse.json(
+          { error: "Cannot delete the last active Admin account." },
+          { status: 400 }
+        );
+      }
+    }
+
+    await query(`DELETE FROM users WHERE id = $1`, [userId]);
+
+    // Remove matching Supabase Auth user if configured
+    const supabaseAdmin = getSupabaseAdminClient();
+    if (supabaseAdmin) {
+      try {
+        const { data: listData } = await supabaseAdmin.auth.admin.listUsers({
+          page: 1,
+          perPage: 1000,
+        });
+        const authUser = listData?.users?.find(
+          (u) => (u.email || "").toLowerCase() === target.email.toLowerCase()
+        );
+        if (authUser) {
+          await supabaseAdmin.auth.admin.deleteUser(authUser.id);
+        }
+      } catch {
+        // Non-blocking; DB user already deleted
+      }
+    }
+
+    await logAudit({
+      actorId: admin.id,
+      actorRole: admin.role,
+      action: "USER_DELETED",
+      entityType: "user",
+      entityId: userId,
+      details: { email: target.email, fullName: target.full_name, role: target.role },
+    });
+
+    return NextResponse.json({
+      message: `${target.full_name} (${target.email}) deleted permanently.`,
+    });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("Delete user error:", err);
+    return NextResponse.json({ error: "Failed to delete user" }, { status: 500 });
   }
 }

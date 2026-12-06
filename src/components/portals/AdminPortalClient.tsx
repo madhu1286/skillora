@@ -224,6 +224,11 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     name: string;
     nextStatus: "active" | "suspended";
   } | null>(null);
+  const [confirmDeleteUser, setConfirmDeleteUser] = useState<{
+    id: string;
+    name: string;
+    email: string;
+  } | null>(null);
   const [idCardModal, setIdCardModal] = useState<{
     id: string;
     fullName: string;
@@ -706,19 +711,36 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                             </Button>
                           )}
                           {u.id !== user.id && (
-                            <Button
-                              size="sm"
-                              variant={u.status === "active" ? "danger" : "outline"}
-                              onClick={() =>
-                                setConfirmSuspend({
-                                  id: u.id,
-                                  name: u.full_name,
-                                  nextStatus: u.status === "active" ? "suspended" : "active",
-                                })
-                              }
-                            >
-                              {u.status === "active" ? "Suspend" : "Activate"}
-                            </Button>
+                            <>
+                              <Button
+                                size="sm"
+                                variant={u.status === "active" ? "danger" : "outline"}
+                                onClick={() =>
+                                  setConfirmSuspend({
+                                    id: u.id,
+                                    name: u.full_name,
+                                    nextStatus: u.status === "active" ? "suspended" : "active",
+                                  })
+                                }
+                              >
+                                {u.status === "active" ? "Suspend" : "Activate"}
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                                onClick={() =>
+                                  setConfirmDeleteUser({
+                                    id: u.id,
+                                    name: u.full_name,
+                                    email: u.email,
+                                  })
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </Button>
+                            </>
                           )}
                         </td>
                       </tr>
@@ -1916,6 +1938,24 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
             "Account Status Updated"
           );
           setConfirmSuspend(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteUser)}
+        title={`Delete ${confirmDeleteUser?.name}?`}
+        description={`Permanently remove ${confirmDeleteUser?.email || "this user"} and all associated profile/enrollment data? This action cannot be undone.`}
+        confirmLabel="Delete Permanently"
+        onCancel={() => setConfirmDeleteUser(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteUser) return;
+          await runAction(
+            "/api/admin/users",
+            "DELETE",
+            { userId: confirmDeleteUser.id },
+            "User Deleted"
+          );
+          setConfirmDeleteUser(null);
         }}
       />
 
