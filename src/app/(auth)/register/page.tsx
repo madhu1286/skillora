@@ -1,18 +1,24 @@
 "use client";
 
-import React, { Suspense, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-import { CheckCircle2, Clock, UserPlus } from "lucide-react";
+import { Building2, CheckCircle2, Clock, MapPin, UserPlus } from "lucide-react";
 import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
+import { Input, Select } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
+import {
+  ALL_CITY_STATE_PAIRS,
+  INDIA_COLLEGES,
+  INDIA_STATES,
+  INDIA_STATES_CITIES,
+} from "@/lib/data/india-colleges";
 import { cn } from "@/lib/utils";
 
 const registerSchema = z
@@ -49,14 +55,69 @@ function RegisterContent() {
   const [accountType, setAccountType] = useState<AccountType>(initialType);
   const [submitting, setSubmitting] = useState(false);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
+  const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
+  const [customCityMode, setCustomCityMode] = useState(false);
+  const collegeContainerRef = useRef<HTMLDivElement | null>(null);
 
   const {
     register,
     handleSubmit,
+    watch,
+    setValue,
     formState: { errors },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
+    defaultValues: {
+      collegeName: "",
+      place: "",
+      state: "",
+    },
   });
+
+  const collegeValue = watch("collegeName") || "";
+  const cityValue = watch("place") || "";
+  const stateValue = watch("state") || "";
+
+  useEffect(() => {
+    register("collegeName");
+    register("place");
+    register("state");
+  }, [register]);
+
+  const availableCities = useMemo(() => {
+    if (stateValue && INDIA_STATES_CITIES[stateValue]) {
+      return INDIA_STATES_CITIES[stateValue];
+    }
+    return Array.from(new Set(ALL_CITY_STATE_PAIRS.map((p) => p.city))).sort();
+  }, [stateValue]);
+
+  const matchingColleges = useMemo(() => {
+    const q = collegeValue.trim().toLowerCase();
+    const list = INDIA_COLLEGES.filter((c) => {
+      if (!q) {
+        if (cityValue) return c.city.toLowerCase() === cityValue.toLowerCase();
+        if (stateValue) return c.state.toLowerCase() === stateValue.toLowerCase();
+        return true;
+      }
+      return (
+        c.name.toLowerCase().includes(q) ||
+        c.city.toLowerCase().includes(q) ||
+        c.state.toLowerCase().includes(q)
+      );
+    });
+    // Prioritize colleges matching selected state/city
+    return list
+      .sort((a, b) => {
+        const aMatch =
+          (stateValue && a.state === stateValue ? 2 : 0) +
+          (cityValue && a.city === cityValue ? 1 : 0);
+        const bMatch =
+          (stateValue && b.state === stateValue ? 2 : 0) +
+          (cityValue && b.city === cityValue ? 1 : 0);
+        return bMatch - aMatch;
+      })
+      .slice(0, 12);
+  }, [collegeValue, cityValue, stateValue]);
 
   const onSubmit = async (values: RegisterValues) => {
     setSubmitting(true);
@@ -248,29 +309,169 @@ function RegisterContent() {
 
                 {accountType === "student" ? (
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                    <div>
+                    <div
+                      className="relative"
+                      ref={collegeContainerRef}
+                      onBlur={(e) => {
+                        if (
+                          collegeContainerRef.current &&
+                          !collegeContainerRef.current.contains(
+                            e.relatedTarget as Node | null
+                          )
+                        ) {
+                          setCollegeDropdownOpen(false);
+                        }
+                      }}
+                    >
                       <label className="text-xs font-semibold">College</label>
                       <Input
-                        placeholder="College name"
+                        placeholder="Type college name..."
+                        autoComplete="off"
                         className="mt-1"
-                        {...register("collegeName")}
+                        value={collegeValue}
+                        onFocus={() => setCollegeDropdownOpen(true)}
+                        onChange={(e) => {
+                          setValue("collegeName", e.target.value, {
+                            shouldDirty: true,
+                          });
+                          setCollegeDropdownOpen(true);
+                        }}
                       />
+                      {collegeDropdownOpen &&
+                        collegeValue.trim().length > 0 && (
+                          <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl">
+                            {matchingColleges.map((c) => (
+                              <button
+                                key={`${c.name}-${c.city}`}
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => {
+                                  setValue("collegeName", c.name, {
+                                    shouldDirty: true,
+                                  });
+                                  setValue("state", c.state, {
+                                    shouldDirty: true,
+                                  });
+                                  setValue("place", c.city, {
+                                    shouldDirty: true,
+                                  });
+                                  setCustomCityMode(false);
+                                  setCollegeDropdownOpen(false);
+                                }}
+                                className="w-full text-left px-3 py-2 text-xs hover:bg-violet-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 last:border-b-0 cursor-pointer"
+                              >
+                                <p className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                                  <Building2 className="h-3.5 w-3.5 text-violet-600 dark:text-cyan-400 shrink-0" />
+                                  <span className="truncate">{c.name}</span>
+                                </p>
+                                <p className="text-[11px] text-slate-500 pl-5 flex items-center gap-1">
+                                  <MapPin className="h-3 w-3 shrink-0" />
+                                  {c.city}, {c.state}
+                                </p>
+                              </button>
+                            ))}
+                            <button
+                              type="button"
+                              onMouseDown={(e) => e.preventDefault()}
+                              onClick={() => setCollegeDropdownOpen(false)}
+                              className="w-full text-left px-3 py-2 text-[11px] font-semibold text-violet-700 dark:text-cyan-400 bg-slate-50 dark:bg-slate-950/60 hover:bg-violet-50 dark:hover:bg-slate-800 cursor-pointer"
+                            >
+                              Use &ldquo;{collegeValue.trim()}&rdquo;
+                            </button>
+                          </div>
+                        )}
                     </div>
+
                     <div>
                       <label className="text-xs font-semibold">City / Place</label>
-                      <Input
-                        placeholder="Bengaluru"
-                        className="mt-1"
-                        {...register("place")}
-                      />
+                      {customCityMode ? (
+                        <div className="mt-1 space-y-1">
+                          <Input
+                            placeholder="Enter city / town"
+                            value={cityValue}
+                            onChange={(e) =>
+                              setValue("place", e.target.value, {
+                                shouldDirty: true,
+                              })
+                            }
+                          />
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setCustomCityMode(false);
+                              setValue("place", "");
+                            }}
+                            className="text-[11px] text-violet-600 dark:text-cyan-400 hover:underline cursor-pointer"
+                          >
+                            Back to city list
+                          </button>
+                        </div>
+                      ) : (
+                        <Select
+                          className="mt-1"
+                          value={
+                            availableCities.includes(cityValue)
+                              ? cityValue
+                              : ""
+                          }
+                          onChange={(e) => {
+                            const nextCity = e.target.value;
+                            if (nextCity === "__custom__") {
+                              setCustomCityMode(true);
+                              setValue("place", "");
+                              return;
+                            }
+                            setValue("place", nextCity, { shouldDirty: true });
+                            if (!stateValue && nextCity) {
+                              const pair = ALL_CITY_STATE_PAIRS.find(
+                                (p) => p.city === nextCity
+                              );
+                              if (pair) {
+                                setValue("state", pair.state, {
+                                  shouldDirty: true,
+                                });
+                              }
+                            }
+                          }}
+                        >
+                          <option value="">Select City / Place</option>
+                          {availableCities.map((city) => (
+                            <option key={city} value={city}>
+                              {city}
+                            </option>
+                          ))}
+                          <option value="__custom__">+ Other City / Town</option>
+                        </Select>
+                      )}
                     </div>
+
                     <div>
                       <label className="text-xs font-semibold">State</label>
-                      <Input
-                        placeholder="Karnataka"
+                      <Select
                         className="mt-1"
-                        {...register("state")}
-                      />
+                        value={stateValue}
+                        onChange={(e) => {
+                          const nextState = e.target.value;
+                          setValue("state", nextState, { shouldDirty: true });
+                          const stateCities =
+                            INDIA_STATES_CITIES[nextState] || [];
+                          if (
+                            cityValue &&
+                            nextState &&
+                            !stateCities.includes(cityValue)
+                          ) {
+                            setValue("place", "");
+                            setCustomCityMode(false);
+                          }
+                        }}
+                      >
+                        <option value="">Select State</option>
+                        {INDIA_STATES.map((st) => (
+                          <option key={st} value={st}>
+                            {st}
+                          </option>
+                        ))}
+                      </Select>
                     </div>
                   </div>
                 ) : (

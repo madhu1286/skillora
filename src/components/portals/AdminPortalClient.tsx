@@ -14,6 +14,7 @@ import {
   Globe,
   LayoutDashboard,
   Mail,
+  Palette,
   Plus,
   RefreshCw,
   Shield,
@@ -37,6 +38,8 @@ import { ImageUploader } from "@/components/ui/image-uploader";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
+import { useTheme } from "@/components/ui/theme-provider";
+import { getFontPresetById, getPresetById } from "@/lib/themes/presets";
 import { useToast } from "@/components/ui/toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import type { HomepageGalleryItem, LeadershipProfile, SessionUser } from "@/types";
@@ -204,6 +207,7 @@ interface AdminData {
 
 export function AdminPortalClient({ user }: { user: SessionUser }) {
   const { toast } = useToast();
+  const { mode, activePresetId, fontId, fontScale, setStudioOpen } = useTheme();
   const [tab, setTab] = useState("overview");
   const [data, setData] = useState<AdminData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -1410,6 +1414,26 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
           {/* HOMEPAGE CMS */}
           {tab === "cms" && (
             <div className="space-y-6">
+              <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-violet-200 dark:border-violet-800/70">
+                <div className="space-y-1">
+                  <div className="flex items-center gap-2">
+                    <Palette className="h-5 w-5 text-[var(--primary)]" />
+                    <h3 className="font-bold text-lg">
+                      Site Theme, Dark / Light Mode &amp; Font Studio (Admin Only)
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-600 dark:text-slate-400">
+                    Active Mode: <strong className="uppercase">{mode}</strong> • Theme:{" "}
+                    <strong>{getPresetById(activePresetId)?.name || activePresetId}</strong> • Font:{" "}
+                    <strong>{getFontPresetById(fontId).name}</strong> ({fontScale})
+                  </p>
+                </div>
+                <Button type="button" onClick={() => setStudioOpen(true)}>
+                  <Palette className="h-4 w-4" />
+                  Customize Theme &amp; Font
+                </Button>
+              </Card>
+
               <Card className="p-6 space-y-4">
                 <h3 className="font-bold text-lg">Homepage Hero & Announcement Text</h3>
                 <div>

@@ -355,27 +355,32 @@ export function PortalShell({
               )}
             </button>
 
-            <button
-              onClick={() => setStudioOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              aria-label="Open theme gallery and customizer"
-              title="Choose & customize Light / Dark themes"
-            >
-              <Palette className="h-4 w-4 text-[var(--primary)]" />
-              <span className="hidden md:inline">Themes</span>
-            </button>
+            {currentUser.role === "admin" && (
+              <>
+                <button
+                  onClick={() => setStudioOpen(true)}
+                  className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Open theme and font customizer"
+                  title="Admin: Customize site theme & font"
+                >
+                  <Palette className="h-4 w-4 text-[var(--primary)]" />
+                  <span className="hidden md:inline">Themes &amp; Font</span>
+                </button>
 
-            <button
-              onClick={toggleTheme}
-              className="rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-              aria-label="Toggle theme"
-            >
-              {theme === "dark" ? (
-                <Sun className="h-4 w-4 text-amber-400" />
-              ) : (
-                <Moon className="h-4 w-4" />
-              )}
-            </button>
+                <button
+                  onClick={toggleTheme}
+                  className="rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+                  aria-label="Toggle site Light/Dark mode"
+                  title="Admin: Toggle site Light/Dark mode"
+                >
+                  {theme === "dark" ? (
+                    <Sun className="h-4 w-4 text-amber-400" />
+                  ) : (
+                    <Moon className="h-4 w-4" />
+                  )}
+                </button>
+              </>
+            )}
 
             {/* User Profile Pill Dropdown (Edit Details + Logout across all roles) */}
             <div className="relative" ref={menuRef}>

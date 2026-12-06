@@ -3,10 +3,9 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Moon, Palette, Sun, X, ShieldCheck } from "lucide-react";
+import { Menu, X, ShieldCheck } from "lucide-react";
 import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
 import { Button } from "@/components/ui/button";
-import { useTheme } from "@/components/ui/theme-provider";
 import { cn } from "@/lib/utils";
 
 const navItems = [
@@ -22,7 +21,6 @@ const navItems = [
 
 export function PublicNavbar() {
   const pathname = usePathname();
-  const { theme, toggleTheme, setStudioOpen } = useTheme();
   const [open, setOpen] = useState(false);
 
   return (
@@ -64,28 +62,6 @@ export function PublicNavbar() {
             <ShieldCheck className="h-3.5 w-3.5" />
             Verify ID
           </Link>
-
-          <button
-            onClick={() => setStudioOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="Open theme gallery and customizer"
-            title="Choose & customize Light / Dark themes"
-          >
-            <Palette className="h-4 w-4 text-[var(--primary)]" />
-            <span className="hidden sm:inline">Themes</span>
-          </button>
-
-          <button
-            onClick={toggleTheme}
-            className="rounded-xl p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
-            aria-label="Toggle color theme"
-          >
-            {theme === "dark" ? (
-              <Sun className="h-4 w-4 text-amber-400" />
-            ) : (
-              <Moon className="h-4 w-4" />
-            )}
-          </button>
 
           <div className="hidden sm:flex items-center gap-2">
             <Link href="/login">

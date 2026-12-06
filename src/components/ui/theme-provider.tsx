@@ -11,8 +11,12 @@ import React, {
 import { ThemeStudioModal } from "@/components/ui/theme-studio-modal";
 import {
   DEFAULT_DARK_PRESET,
+  DEFAULT_FONT_ID,
   DEFAULT_LIGHT_PRESET,
+  FONT_SCALE_VALUES,
+  getFontPresetById,
   getPresetById,
+  type FontScale,
   type ThemeMode,
   type ThemeTokens,
 } from "@/lib/themes/presets";
@@ -20,10 +24,12 @@ import {
 const LEGACY_STORAGE_KEY = "skillora_theme";
 const STUDIO_STORAGE_KEY = "skillora_theme_studio_v1";
 
-interface StoredThemeConfig {
+export interface StoredThemeConfig {
   mode: ThemeMode;
   lightPresetId: string;
   darkPresetId: string;
+  fontId: string;
+  fontScale: FontScale;
   lightOverrides?: Partial<ThemeTokens>;
   darkOverrides?: Partial<ThemeTokens>;
 }
@@ -36,6 +42,10 @@ interface ThemeContextValue {
   lightPresetId: string;
   darkPresetId: string;
   activePresetId: string;
+  fontId: string;
+  fontScale: FontScale;
+  setFontId: (fontId: string) => void;
+  setFontScale: (scale: FontScale) => void;
   lightTokens: ThemeTokens;
   darkTokens: ThemeTokens;
   activeTokens: ThemeTokens;
@@ -43,6 +53,8 @@ interface ThemeContextValue {
   selectPreset: (presetId: string) => void;
   updateModeTokens: (targetMode: ThemeMode, patch: Partial<ThemeTokens>) => void;
   resetModeTheme: (targetMode: ThemeMode) => void;
+  saveAppearanceToServer: () => Promise<{ ok: boolean; error?: string }>;
+  savingAppearance: boolean;
   studioOpen: boolean;
   setStudioOpen: (open: boolean) => void;
 }
@@ -51,7 +63,33 @@ const DEFAULT_CONFIG: StoredThemeConfig = {
   mode: "light",
   lightPresetId: DEFAULT_LIGHT_PRESET.id,
   darkPresetId: DEFAULT_DARK_PRESET.id,
+  fontId: DEFAULT_FONT_ID,
+  fontScale: "default",
 };
+
+function sanitizeConfig(raw: Partial<StoredThemeConfig> | null | undefined): StoredThemeConfig {
+  if (!raw) return { ...DEFAULT_CONFIG };
+  return {
+    mode: raw.mode === "dark" ? "dark" : "light",
+    lightPresetId:
+      raw.lightPresetId && getPresetById(raw.lightPresetId)
+        ? raw.lightPresetId
+        : DEFAULT_LIGHT_PRESET.id,
+    darkPresetId:
+      raw.darkPresetId && getPresetById(raw.darkPresetId)
+        ? raw.darkPresetId
+        : DEFAULT_DARK_PRESET.id,
+    fontId: raw.fontId ? getFontPresetById(raw.fontId).id : DEFAULT_FONT_ID,
+    fontScale:
+      raw.fontScale === "compact" ||
+      raw.fontScale === "comfortable" ||
+      raw.fontScale === "default"
+        ? raw.fontScale
+        : "default",
+    lightOverrides: raw.lightOverrides,
+    darkOverrides: raw.darkOverrides,
+  };
+}
 
 function resolveTokens(
   presetId: string,
@@ -65,7 +103,12 @@ function resolveTokens(
   };
 }
 
-function applyThemeToDocument(mode: ThemeMode, tokens: ThemeTokens) {
+function applyThemeToDocument(
+  mode: ThemeMode,
+  tokens: ThemeTokens,
+  fontId: string,
+  fontScale: FontScale
+) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.classList.toggle("dark", mode === "dark");
@@ -83,6 +126,10 @@ function applyThemeToDocument(mode: ThemeMode, tokens: ThemeTokens) {
   root.style.setProperty("--gradient-from", tokens.gradientFrom);
   root.style.setProperty("--gradient-via", tokens.gradientVia);
   root.style.setProperty("--gradient-to", tokens.gradientTo);
+
+  const fontPreset = getFontPresetById(fontId);
+  root.style.setProperty("--font-app", fontPreset.cssFamily);
+  root.style.setProperty("--font-scale", FONT_SCALE_VALUES[fontScale] || "16px");
 
   const bgUrl = tokens.backdropImage?.trim()
     ? `url("${tokens.backdropImage.replace(/"/g, '\\"')}")`
@@ -102,6 +149,10 @@ const ThemeContext = createContext<ThemeContextValue>({
   lightPresetId: DEFAULT_LIGHT_PRESET.id,
   darkPresetId: DEFAULT_DARK_PRESET.id,
   activePresetId: DEFAULT_LIGHT_PRESET.id,
+  fontId: DEFAULT_FONT_ID,
+  fontScale: "default",
+  setFontId: () => {},
+  setFontScale: () => {},
   lightTokens: DEFAULT_LIGHT_PRESET.tokens,
   darkTokens: DEFAULT_DARK_PRESET.tokens,
   activeTokens: DEFAULT_LIGHT_PRESET.tokens,
@@ -109,6 +160,8 @@ const ThemeContext = createContext<ThemeContextValue>({
   selectPreset: () => {},
   updateModeTokens: () => {},
   resetModeTheme: () => {},
+  saveAppearanceToServer: async () => ({ ok: false }),
+  savingAppearance: false,
   studioOpen: false,
   setStudioOpen: () => {},
 });
@@ -117,37 +170,21 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [config, setConfig] = useState<StoredThemeConfig>(DEFAULT_CONFIG);
   const [hydrated, setHydrated] = useState(false);
   const [studioOpen, setStudioOpen] = useState(false);
+  const [savingAppearance, setSavingAppearance] = useState(false);
 
   useEffect(() => {
     let initial: StoredThemeConfig = { ...DEFAULT_CONFIG };
     try {
       const raw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
       if (raw) {
-        const parsed = JSON.parse(raw) as Partial<StoredThemeConfig>;
-        initial = {
-          mode: parsed.mode === "dark" ? "dark" : "light",
-          lightPresetId:
-            parsed.lightPresetId && getPresetById(parsed.lightPresetId)
-              ? parsed.lightPresetId
-              : DEFAULT_LIGHT_PRESET.id,
-          darkPresetId:
-            parsed.darkPresetId && getPresetById(parsed.darkPresetId)
-              ? parsed.darkPresetId
-              : DEFAULT_DARK_PRESET.id,
-          lightOverrides: parsed.lightOverrides,
-          darkOverrides: parsed.darkOverrides,
-        };
+        initial = sanitizeConfig(JSON.parse(raw) as Partial<StoredThemeConfig>);
       } else {
         const savedLegacy = window.localStorage.getItem(
           LEGACY_STORAGE_KEY
         ) as ThemeMode | null;
-        const preferred: ThemeMode =
-          savedLegacy === "dark" || savedLegacy === "light"
-            ? savedLegacy
-            : window.matchMedia("(prefers-color-scheme: dark)").matches
-            ? "dark"
-            : "light";
-        initial.mode = preferred;
+        if (savedLegacy === "dark" || savedLegacy === "light") {
+          initial.mode = savedLegacy;
+        }
       }
     } catch {
       // Fallback to default config
@@ -155,6 +192,18 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
     setConfig(initial);
     setHydrated(true);
+
+    // Sync Admin-published appearance settings from database for all users
+    fetch("/api/theme", { cache: "no-store" })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data?.config && typeof data.config === "object") {
+          setConfig(sanitizeConfig(data.config as Partial<StoredThemeConfig>));
+        }
+      })
+      .catch(() => {
+        // Keep local cache when offline
+      });
   }, []);
 
   const lightTokens = useMemo(
@@ -183,7 +232,7 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     if (!hydrated) return;
-    applyThemeToDocument(config.mode, activeTokens);
+    applyThemeToDocument(config.mode, activeTokens, config.fontId, config.fontScale);
     try {
       window.localStorage.setItem(STUDIO_STORAGE_KEY, JSON.stringify(config));
       window.localStorage.setItem(LEGACY_STORAGE_KEY, config.mode);
@@ -192,15 +241,54 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     }
   }, [config, activeTokens, hydrated]);
 
+  const persistRemote = useCallback(async (nextConfig: StoredThemeConfig) => {
+    setSavingAppearance(true);
+    try {
+      const res = await fetch("/api/theme", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: nextConfig }),
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        return { ok: false, error: json.error || "Failed to save theme" };
+      }
+      return { ok: true };
+    } catch (err) {
+      return {
+        ok: false,
+        error: err instanceof Error ? err.message : "Network error",
+      };
+    } finally {
+      setSavingAppearance(false);
+    }
+  }, []);
+
   const setMode = useCallback((nextMode: ThemeMode) => {
     setConfig((prev) => ({ ...prev, mode: nextMode }));
   }, []);
 
   const toggleTheme = useCallback(() => {
-    setConfig((prev) => ({
-      ...prev,
-      mode: prev.mode === "light" ? "dark" : "light",
-    }));
+    setConfig((prev) => {
+      const next: StoredThemeConfig = {
+        ...prev,
+        mode: prev.mode === "light" ? "dark" : "light",
+      };
+      void fetch("/api/theme", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ config: next }),
+      }).catch(() => {});
+      return next;
+    });
+  }, []);
+
+  const setFontId = useCallback((fontId: string) => {
+    setConfig((prev) => ({ ...prev, fontId: getFontPresetById(fontId).id }));
+  }, []);
+
+  const setFontScale = useCallback((fontScale: FontScale) => {
+    setConfig((prev) => ({ ...prev, fontScale }));
   }, []);
 
   const selectPreset = useCallback((presetId: string) => {
@@ -259,6 +347,11 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [config.lightOverrides, config.darkOverrides]
   );
 
+  const saveAppearanceToServer = useCallback(
+    () => persistRemote(config),
+    [persistRemote, config]
+  );
+
   return (
     <ThemeContext.Provider
       value={{
@@ -269,6 +362,10 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         lightPresetId: config.lightPresetId,
         darkPresetId: config.darkPresetId,
         activePresetId,
+        fontId: config.fontId,
+        fontScale: config.fontScale,
+        setFontId,
+        setFontScale,
         lightTokens,
         darkTokens,
         activeTokens,
@@ -276,6 +373,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         selectPreset,
         updateModeTokens,
         resetModeTheme,
+        saveAppearanceToServer,
+        savingAppearance,
         studioOpen,
         setStudioOpen,
       }}

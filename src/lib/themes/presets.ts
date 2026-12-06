@@ -1,4 +1,84 @@
 export type ThemeMode = "light" | "dark";
+export type FontScale = "compact" | "default" | "comfortable";
+
+export interface FontPreset {
+  id: string;
+  name: string;
+  category: string;
+  cssFamily: string;
+  sampleText: string;
+}
+
+export const FONT_PRESETS: FontPreset[] = [
+  {
+    id: "inter",
+    name: "Inter",
+    category: "Clean Modern Sans",
+    cssFamily: '"Inter", system-ui, -apple-system, sans-serif',
+    sampleText: "Learn Skills. Build Careers.",
+  },
+  {
+    id: "plus-jakarta",
+    name: "Plus Jakarta Sans",
+    category: "Executive SaaS",
+    cssFamily: '"Plus Jakarta Sans", system-ui, -apple-system, sans-serif',
+    sampleText: "Industry-Ready Engineering Cohorts",
+  },
+  {
+    id: "poppins",
+    name: "Poppins",
+    category: "Geometric EdTech",
+    cssFamily: '"Poppins", system-ui, -apple-system, sans-serif',
+    sampleText: "Interactive Workshops & Labs",
+  },
+  {
+    id: "outfit",
+    name: "Outfit",
+    category: "Bold Contemporary",
+    cssFamily: '"Outfit", system-ui, -apple-system, sans-serif',
+    sampleText: "Shape Your Tech Future",
+  },
+  {
+    id: "dm-sans",
+    name: "DM Sans",
+    category: "Crisp Compact",
+    cssFamily: '"DM Sans", system-ui, -apple-system, sans-serif',
+    sampleText: "75% Mastery & Verified Credentials",
+  },
+  {
+    id: "nunito",
+    name: "Nunito",
+    category: "Friendly Humanist",
+    cssFamily: '"Nunito", system-ui, -apple-system, sans-serif',
+    sampleText: "1:1 Mentorship & Guidance",
+  },
+  {
+    id: "merriweather",
+    name: "Merriweather",
+    category: "Classic Academic Serif",
+    cssFamily: '"Merriweather", Georgia, serif',
+    sampleText: "Academic Excellence & Rigor",
+  },
+  {
+    id: "space-grotesk",
+    name: "Space Grotesk",
+    category: "Technical / Developer",
+    cssFamily: '"Space Grotesk", system-ui, -apple-system, sans-serif',
+    sampleText: "Full-Stack & Applied AI Systems",
+  },
+];
+
+export const DEFAULT_FONT_ID = "inter";
+
+export function getFontPresetById(id: string): FontPreset {
+  return FONT_PRESETS.find((f) => f.id === id) || FONT_PRESETS[0];
+}
+
+export const FONT_SCALE_VALUES: Record<FontScale, string> = {
+  compact: "15px",
+  default: "16px",
+  comfortable: "17px",
+};
 
 export interface ThemeTokens {
   background: string;

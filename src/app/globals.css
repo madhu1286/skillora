@@ -18,6 +18,8 @@
   --gradient-to: #0e7490;
   --theme-bg-image: none;
   --theme-bg-opacity: 0.35;
+  --font-app: "Inter", system-ui, -apple-system, sans-serif;
+  --font-scale: 16px;
 }
 
 .dark {
@@ -47,6 +49,7 @@
 
 html {
   scroll-behavior: smooth;
+  font-size: var(--font-scale);
 }
 
 body {
@@ -54,7 +57,7 @@ body {
   z-index: 0;
   background-color: var(--background);
   color: var(--foreground);
-  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-app), var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   transition: background-color 0.25s ease, color 0.25s ease;
 }
 

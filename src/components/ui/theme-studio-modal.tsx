@@ -7,20 +7,25 @@ import {
   Moon,
   Palette,
   RotateCcw,
+  Save,
   Sliders,
   Sun,
+  Type,
   Upload,
   X,
 } from "lucide-react";
 import {
   ALL_THEME_PRESETS,
   DARK_THEME_PRESETS,
+  FONT_PRESETS,
   LIGHT_THEME_PRESETS,
+  type FontScale,
   type ThemeMode,
   type ThemeTokens,
 } from "@/lib/themes/presets";
 import { useTheme } from "@/components/ui/theme-provider";
 import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/ui/toast";
 import { cn } from "@/lib/utils";
 
 const COLOR_FIELDS: Array<{ key: keyof ThemeTokens; label: string }> = [
@@ -36,17 +41,24 @@ const COLOR_FIELDS: Array<{ key: keyof ThemeTokens; label: string }> = [
 ];
 
 export function ThemeStudioModal() {
+  const { toast } = useToast();
   const {
     mode,
     setMode,
     lightPresetId,
     darkPresetId,
+    fontId,
+    fontScale,
+    setFontId,
+    setFontScale,
     lightTokens,
     darkTokens,
     isCustomized,
     selectPreset,
     updateModeTokens,
     resetModeTheme,
+    saveAppearanceToServer,
+    savingAppearance,
     studioOpen,
     setStudioOpen,
   } = useTheme();
@@ -76,6 +88,24 @@ export function ThemeStudioModal() {
     setUploadError(null);
   };
 
+  const handleSaveGlobal = async () => {
+    const res = await saveAppearanceToServer();
+    if (res.ok) {
+      toast({
+        type: "success",
+        title: "Site Theme & Font Published",
+        description: "Applied globally for all students, faculty, mentors, and visitors.",
+      });
+      setStudioOpen(false);
+    } else {
+      toast({
+        type: "error",
+        title: "Save Failed",
+        description: res.error || "Only Admin can publish global theme & font settings.",
+      });
+    }
+  };
+
   const handleCustomBgFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -86,8 +116,6 @@ export function ThemeStudioModal() {
       return;
     }
 
-    // Try authenticated upload API first if logged in; fallback to local Data URL
-    // when small enough (< 1.5MB) so public visitors can also customize.
     try {
       const fd = new FormData();
       fd.append("file", file);
@@ -105,7 +133,7 @@ export function ThemeStudioModal() {
 
     if (file.size > 1_500_000) {
       setUploadError(
-        "Image is larger than 1.5 MB for guest local storage. Use a smaller image or paste an image URL."
+        "Image is larger than 1.5 MB for local fallback. Use a smaller image or paste an image URL."
       );
       return;
     }
@@ -124,7 +152,7 @@ export function ThemeStudioModal() {
       className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-slate-950/70 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-label="Theme Gallery and Mode Customizer"
+      aria-label="Admin Theme and Font Studio"
     >
       <div className="w-full max-w-5xl max-h-[92vh] overflow-hidden rounded-3xl border border-[var(--border)] bg-[var(--card)] text-[var(--card-foreground)] shadow-2xl flex flex-col">
         {/* Header */}
@@ -140,10 +168,10 @@ export function ThemeStudioModal() {
             </div>
             <div>
               <h2 className="text-base sm:text-lg font-extrabold tracking-tight">
-                Theme Gallery &amp; Customizer
+                Admin Theme, Dark/Light &amp; Font Studio
               </h2>
               <p className="text-xs opacity-70">
-                Choose a Light or Dark theme image preset, or customize colors &amp; backdrop artwork live.
+                Select theme image presets, modify Light/Dark mode colors, and choose site-wide typography.
               </p>
             </div>
           </div>
@@ -201,7 +229,7 @@ export function ThemeStudioModal() {
                 </h3>
               </div>
               <span className="text-xs opacity-70">
-                Click any theme image to apply immediately
+                Click any theme image to preview immediately
               </span>
             </div>
 
@@ -261,7 +289,71 @@ export function ThemeStudioModal() {
             </div>
           </div>
 
-          {/* Section 2: Modify Existing Light or Dark Mode */}
+          {/* Section 2: Typography / Font Picker */}
+          <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Type className="h-4 w-4 text-[var(--primary)]" />
+                <div>
+                  <h3 className="text-sm font-bold">Site Typography &amp; Font Family</h3>
+                  <p className="text-xs opacity-70">
+                    Choose the font applied across public pages, courses, and all portals.
+                  </p>
+                </div>
+              </div>
+
+              <div className="inline-flex rounded-xl p-1 border border-[var(--border)] bg-[var(--card)]">
+                {(["compact", "default", "comfortable"] as FontScale[]).map((sc) => (
+                  <button
+                    key={sc}
+                    type="button"
+                    onClick={() => setFontScale(sc)}
+                    className={cn(
+                      "rounded-lg px-2.5 py-1 text-xs font-semibold capitalize cursor-pointer transition-all",
+                      fontScale === sc
+                        ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-xs"
+                        : "opacity-75 hover:opacity-100"
+                    )}
+                  >
+                    {sc}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              {FONT_PRESETS.map((fp) => {
+                const active = fontId === fp.id;
+                return (
+                  <button
+                    key={fp.id}
+                    type="button"
+                    onClick={() => setFontId(fp.id)}
+                    style={{ fontFamily: fp.cssFamily }}
+                    className={cn(
+                      "rounded-xl border p-3 text-left transition-all cursor-pointer bg-[var(--card)]",
+                      active
+                        ? "border-[var(--primary)] ring-2 ring-[var(--primary)] shadow-sm"
+                        : "border-[var(--border)] hover:border-[var(--primary)]/60"
+                    )}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-sm font-bold">{fp.name}</span>
+                      {active && (
+                        <Check className="h-4 w-4 text-[var(--primary)] shrink-0" />
+                      )}
+                    </div>
+                    <p className="text-[11px] opacity-65 mt-0.5">{fp.category}</p>
+                    <p className="text-xs mt-2 opacity-90 truncate">
+                      {fp.sampleText}
+                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Section 3: Modify Existing Light or Dark Mode */}
           <div className="rounded-2xl border border-[var(--border)] bg-[var(--background)] p-4 sm:p-5 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-2">
@@ -271,7 +363,7 @@ export function ThemeStudioModal() {
                     Modify {editingMode === "dark" ? "Dark Mode" : "Light Mode"} Colors &amp; Background Image
                   </h3>
                   <p className="text-xs opacity-70">
-                    Your customizations are saved separately for Light and Dark modes.
+                    Customize Light and Dark modes independently.
                   </p>
                 </div>
               </div>
@@ -424,13 +516,30 @@ export function ThemeStudioModal() {
         </div>
 
         {/* Footer */}
-        <div className="flex items-center justify-between gap-3 px-5 py-3.5 border-t border-[var(--border)] bg-[var(--muted)]/50">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 border-t border-[var(--border)] bg-[var(--muted)]/50">
           <p className="text-xs opacity-75">
-            Active: <span className="font-bold">{editingMode === "dark" ? "Dark Mode" : "Light Mode"}</span> — changes apply live across all pages and portals.
+            Admin Control: <span className="font-bold">{editingMode === "dark" ? "Dark Mode" : "Light Mode"}</span> • Font:{" "}
+            <span className="font-bold">{FONT_PRESETS.find((f) => f.id === fontId)?.name}</span>
           </p>
-          <Button type="button" size="sm" onClick={() => setStudioOpen(false)}>
-            Done
-          </Button>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => setStudioOpen(false)}
+            >
+              Close
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={savingAppearance}
+              onClick={handleSaveGlobal}
+            >
+              <Save className="h-3.5 w-3.5" />
+              {savingAppearance ? "Publishing..." : "Save & Apply for All Users"}
+            </Button>
+          </div>
         </div>
       </div>
     </div>
