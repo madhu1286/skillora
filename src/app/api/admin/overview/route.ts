@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
-import { ensureFacultyVerificationColumns, query, queryOne } from "@/lib/db";
+import { ensureCourseCurriculumColumns, ensureFacultyVerificationColumns, query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 
 export async function GET() {
   try {
     await requireRole(["admin"]);
     await ensureFacultyVerificationColumns();
+    await ensureCourseCurriculumColumns();
 
     const [
       counts,
@@ -18,6 +19,7 @@ export async function GET() {
       internshipsRes,
       internshipAppsRes,
       workshopsRes,
+      workshopRegsRes,
       cmsRes,
       auditRes,
       cameraRes,
@@ -107,9 +109,9 @@ export async function GET() {
          ORDER BY p.created_at DESC`
       ),
       query(
-        `SELECT cert.*, u.email AS student_email
+        `SELECT cert.*, COALESCE(cert.recipient_email, u.email) AS student_email
          FROM certificates cert
-         JOIN users u ON u.id = cert.user_id
+         LEFT JOIN users u ON u.id = cert.user_id
          ORDER BY cert.created_at DESC`
       ),
       query(`SELECT * FROM internship_programs ORDER BY created_at DESC`),
@@ -121,6 +123,19 @@ export async function GET() {
          ORDER BY ia.applied_at DESC`
       ),
       query(`SELECT * FROM workshops ORDER BY workshop_date ASC`),
+      query(
+        `SELECT wr.id, wr.workshop_id, wr.user_id,
+                COALESCE(wr.participant_name, u.full_name) AS participant_name,
+                COALESCE(wr.participant_email, u.email) AS participant_email,
+                wr.participant_phone, wr.college_name,
+                wr.attendance_status, wr.certificate_issued, wr.certificate_type,
+                wr.certificate_code, wr.registered_at::text,
+                w.title AS workshop_title, w.status AS workshop_status
+         FROM workshop_registrations wr
+         JOIN workshops w ON w.id = wr.workshop_id
+         LEFT JOIN users u ON u.id = wr.user_id
+         ORDER BY wr.registered_at DESC`
+      ),
       query(`SELECT section_key, content FROM homepage_content`),
       query(
         `SELECT al.*, u.full_name AS actor_name
@@ -223,6 +238,7 @@ export async function GET() {
       internships: internshipsRes.rows,
       internshipApplications: internshipAppsRes.rows,
       workshops: workshopsRes.rows,
+      workshopRegistrations: workshopRegsRes.rows,
       cms,
       auditLogs: auditRes.rows,
       cameraVerifications: cameraRes.rows,

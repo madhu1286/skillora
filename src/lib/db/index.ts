@@ -89,6 +89,53 @@ function getDriver(): DbDriver {
   return globalForDb.__grinditUpDbDriver;
 }
 
+const SCHEMA_COMPAT_MIGRATIONS = `
+  ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS institution_name TEXT;
+  ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
+  ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE courses ADD COLUMN IF NOT EXISTS whatsapp_group_link TEXT;
+  ALTER TABLE workshops ADD COLUMN IF NOT EXISTS whatsapp_group_link TEXT;
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS participant_name TEXT;
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS participant_email TEXT;
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS participant_phone TEXT;
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS college_name TEXT;
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS certificate_type TEXT DEFAULT 'participation';
+  ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS certificate_code TEXT;
+  ALTER TABLE certificates ADD COLUMN IF NOT EXISTS recipient_email TEXT;
+  ALTER TABLE certificates ADD COLUMN IF NOT EXISTS certificate_type TEXT NOT NULL DEFAULT 'achievement';
+  ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
+  ALTER TABLE questions ADD COLUMN IF NOT EXISTS question_type TEXT NOT NULL DEFAULT 'quiz';
+  ALTER TABLE questions ADD COLUMN IF NOT EXISTS programming_language TEXT;
+  ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
+  ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
+  ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
+  DO $$
+  BEGIN
+    ALTER TABLE workshop_registrations ALTER COLUMN user_id DROP NOT NULL;
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END $$;
+  DO $$
+  BEGIN
+    ALTER TABLE certificates ALTER COLUMN user_id DROP NOT NULL;
+  EXCEPTION WHEN OTHERS THEN NULL;
+  END $$;
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_workshop_reg_email
+    ON workshop_registrations(workshop_id, LOWER(participant_email))
+    WHERE participant_email IS NOT NULL;
+  DO $$
+  BEGIN
+    ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
+    ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END $$;
+  DO $$
+  BEGIN
+    ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_question_type_check;
+    ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END $$;
+`;
+
 export async function ensureDatabaseReady(): Promise<void> {
   if (!globalForDb.__grinditUpBootstrapPromise) {
     globalForDb.__grinditUpBootstrapPromise = (async () => {
@@ -101,29 +148,7 @@ export async function ensureDatabaseReady(): Promise<void> {
           `SELECT to_regclass('public.users')::text AS tbl`
         );
         if (existingSchema.rows[0]?.tbl) {
-          await driver.exec(`
-            ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS institution_name TEXT;
-            ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
-            ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
-            ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
-            ALTER TABLE questions ADD COLUMN IF NOT EXISTS question_type TEXT NOT NULL DEFAULT 'quiz';
-            ALTER TABLE questions ADD COLUMN IF NOT EXISTS programming_language TEXT;
-            ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
-            ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
-            ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
-            DO $$
-            BEGIN
-              ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
-              ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
-            EXCEPTION WHEN duplicate_object THEN NULL;
-            END $$;
-            DO $$
-            BEGIN
-              ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_question_type_check;
-              ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
-            EXCEPTION WHEN duplicate_object THEN NULL;
-            END $$;
-          `);
+          await driver.exec(SCHEMA_COMPAT_MIGRATIONS);
           return;
         }
       }
@@ -191,26 +216,8 @@ let curriculumColumnsEnsured = false;
 export async function ensureCourseCurriculumColumns(): Promise<void> {
   if (curriculumColumnsEnsured) return;
   await ensureDatabaseReady();
-  await execSql(`
-    ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
-    ALTER TABLE lessons ADD COLUMN IF NOT EXISTS file_url TEXT;
-    ALTER TABLE questions ADD COLUMN IF NOT EXISTS question_type TEXT NOT NULL DEFAULT 'quiz';
-    ALTER TABLE questions ADD COLUMN IF NOT EXISTS programming_language TEXT;
-    ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
-    ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
-    ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
-    DO $$
-    BEGIN
-      ALTER TABLE lessons DROP CONSTRAINT IF EXISTS lessons_lesson_type_check;
-      ALTER TABLE lessons ADD CONSTRAINT lessons_lesson_type_check CHECK (lesson_type IN ('video', 'reading', 'file', 'live', 'lab'));
-    EXCEPTION WHEN duplicate_object THEN NULL;
-    END $$;
-    DO $$
-    BEGIN
-      ALTER TABLE questions DROP CONSTRAINT IF EXISTS questions_question_type_check;
-      ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
-    EXCEPTION WHEN duplicate_object THEN NULL;
-    END $$;
-  `);
+  await execSql(SCHEMA_COMPAT_MIGRATIONS);
   curriculumColumnsEnsured = true;
 }
+
+export const ensureWorkshopCommunityColumns = ensureCourseCurriculumColumns;

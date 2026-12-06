@@ -30,7 +30,23 @@ export async function renderCertificatePdfBuffer(params: {
   completionDate: string;
   issueDate: string;
   verifyUrl: string;
+  certificateType?: string;
 }): Promise<Buffer> {
+  const normalizedType = (params.certificateType || "achievement").toLowerCase();
+  const certificateHeading =
+    normalizedType === "participation"
+      ? "CERTIFICATE OF PARTICIPATION"
+      : normalizedType === "appreciation"
+        ? "CERTIFICATE OF APPRECIATION"
+        : normalizedType === "completion"
+          ? "CERTIFICATE OF COMPLETION"
+          : "CERTIFICATE OF ACHIEVEMENT";
+  const certificateBodyLine =
+    normalizedType === "participation"
+      ? "for active participation and engagement in the workshop"
+      : normalizedType === "appreciation"
+        ? "in appreciation of valuable contribution and active involvement in"
+        : "has successfully completed all modules, assessments, and requirements of";
   const qrDataUrl = await QRCode.toDataURL(params.verifyUrl, {
     width: 140,
     margin: 1,
@@ -92,7 +108,7 @@ export async function renderCertificatePdfBuffer(params: {
       .fillColor("#6d28d9")
       .font("Helvetica-Bold")
       .fontSize(14)
-      .text("CERTIFICATE OF ACHIEVEMENT", 0, 130, { align: "center" });
+      .text(certificateHeading, 0, 130, { align: "center" });
 
     doc
       .fillColor("#334155")
@@ -116,7 +132,7 @@ export async function renderCertificatePdfBuffer(params: {
       .fillColor("#334155")
       .font("Helvetica")
       .fontSize(13)
-      .text("has successfully completed all modules, assessments, and requirements of", 60, 258, {
+      .text(certificateBodyLine, 60, 258, {
         align: "center",
         width: w - 120,
       });
@@ -434,16 +450,17 @@ export async function issueCourseCertificate(params: {
     qr_verify_url: string;
   }>(
     `INSERT INTO certificates (
-       certificate_code, user_id, course_id, recipient_name, program_title,
+       certificate_code, user_id, course_id, recipient_name, recipient_email, certificate_type, program_title,
        duration_text, completion_date, issue_date, pdf_url, qr_verify_url, status, issued_by
      )
-     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+     VALUES ($1, $2, $3, $4, $5, 'achievement', $6, $7, $8, $9, $10, $11, $12, $13)
      RETURNING id, certificate_code, status, pdf_url, qr_verify_url`,
     [
       certificateCode,
       params.userId,
       params.courseId,
       user.full_name,
+      user.email,
       course.title,
       course.duration,
       today,
@@ -495,6 +512,163 @@ export async function issueCourseCertificate(params: {
         },
       ],
       payload: { certificateCode, courseTitle: course.title },
+    });
+  }
+
+  return inserted!;
+}
+
+/**
+ * Issues and emails a Participation / Appreciation / Completion certificate for an approved workshop registration.
+ */
+export async function issueWorkshopCertificate(params: {
+  registrationId: string;
+  certificateType?: "participation" | "appreciation" | "completion";
+  issuedBy?: string | null;
+}) {
+  const reg = await queryOne<{
+    id: string;
+    workshop_id: string;
+    user_id: string | null;
+    participant_name: string | null;
+    participant_email: string | null;
+    certificate_issued: boolean;
+    certificate_code: string | null;
+    workshop_title: string;
+    duration_minutes: number;
+    workshop_date: string;
+    account_name: string | null;
+    account_email: string | null;
+  }>(
+    `SELECT wr.id, wr.workshop_id, wr.user_id, wr.participant_name, wr.participant_email,
+            wr.certificate_issued, wr.certificate_code,
+            w.title AS workshop_title, w.duration_minutes, w.workshop_date::text,
+            u.full_name AS account_name, u.email AS account_email
+     FROM workshop_registrations wr
+     JOIN workshops w ON w.id = wr.workshop_id
+     LEFT JOIN users u ON u.id = wr.user_id
+     WHERE wr.id = $1`,
+    [params.registrationId]
+  );
+
+  if (!reg) throw new Error("Workshop registration not found");
+
+  const recipientName = (reg.participant_name || reg.account_name || "Participant").trim();
+  const recipientEmail = (reg.participant_email || reg.account_email || "").trim().toLowerCase();
+  if (!recipientEmail) {
+    throw new Error("Participant email is missing on this workshop registration");
+  }
+
+  if (reg.certificate_issued && reg.certificate_code) {
+    const existing = await queryOne<{
+      id: string;
+      certificate_code: string;
+      status: string;
+      pdf_url: string;
+      qr_verify_url: string;
+    }>(
+      `SELECT id, certificate_code, status, pdf_url, qr_verify_url
+       FROM certificates WHERE certificate_code = $1 LIMIT 1`,
+      [reg.certificate_code]
+    );
+    if (existing) return existing;
+  }
+
+  const certType = params.certificateType || "participation";
+  const certificateCode = await generateNextCertificateCode();
+  const verifyUrl = `${getAppUrl()}/verify/${certificateCode}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const workshopDateOnly = String(reg.workshop_date).slice(0, 10) || today;
+  const durationText = `${reg.duration_minutes || 120} mins Workshop`;
+
+  const pdfBuffer = await renderCertificatePdfBuffer({
+    certificateCode,
+    recipientName,
+    programTitle: reg.workshop_title,
+    durationText,
+    completionDate: workshopDateOnly,
+    issueDate: today,
+    verifyUrl,
+    certificateType: certType,
+  });
+
+  const pdfUrl = await saveCertificatePdf(certificateCode, pdfBuffer);
+  const inserted = await queryOne<{
+    id: string;
+    certificate_code: string;
+    status: string;
+    pdf_url: string;
+    qr_verify_url: string;
+  }>(
+    `INSERT INTO certificates (
+       certificate_code, user_id, workshop_id, recipient_name, recipient_email,
+       certificate_type, program_title, duration_text, completion_date, issue_date,
+       pdf_url, qr_verify_url, status, issued_by
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'valid', $13)
+     RETURNING id, certificate_code, status, pdf_url, qr_verify_url`,
+    [
+      certificateCode,
+      reg.user_id,
+      reg.workshop_id,
+      recipientName,
+      recipientEmail,
+      certType,
+      reg.workshop_title,
+      durationText,
+      workshopDateOnly,
+      today,
+      pdfUrl,
+      verifyUrl,
+      params.issuedBy ?? null,
+    ]
+  );
+
+  await query(
+    `UPDATE workshop_registrations
+     SET attendance_status = 'attended',
+         certificate_issued = TRUE,
+         certificate_type = $1,
+         certificate_code = $2
+     WHERE id = $3`,
+    [certType, certificateCode, reg.id]
+  );
+
+  const label =
+    certType === "appreciation"
+      ? "Certificate of Appreciation"
+      : certType === "completion"
+        ? "Certificate of Completion"
+        : "Certificate of Participation";
+
+  await sendEmail({
+    to: recipientEmail,
+    subject: `Your Grindit Up ${label}: ${reg.workshop_title} (${certificateCode})`,
+    templateName: "workshop_certificate_issued",
+    text: `Congratulations ${recipientName}! Your ${label} (${certificateCode}) for ${reg.workshop_title} has been approved and attached. Verify at ${verifyUrl}`,
+    html: `
+      <h2>Congratulations, ${recipientName}!</h2>
+      <p>Your <strong>${label}</strong> for attending <strong>${reg.workshop_title}</strong> has been approved and issued by Grindit Up.</p>
+      <p><strong>Certificate ID:</strong> ${certificateCode}</p>
+      <p>Verify anytime: <a href="${verifyUrl}">${verifyUrl}</a></p>
+      <p>Your verified PDF certificate is attached to this email.</p>
+    `,
+    attachments: [
+      {
+        filename: `${certificateCode}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+    payload: { certificateCode, workshopTitle: reg.workshop_title, certificateType: certType },
+  });
+
+  if (reg.user_id) {
+    await createNotification({
+      userId: reg.user_id,
+      title: `${label} Issued!`,
+      message: `Your certificate ${certificateCode} for workshop "${reg.workshop_title}" has been sent to your email.`,
+      type: "certificate",
+      linkUrl: `/verify/${certificateCode}`,
     });
   }
 

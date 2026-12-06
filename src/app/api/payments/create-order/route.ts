@@ -51,10 +51,11 @@ export async function POST(req: NextRequest) {
       title: string;
       slug: string;
       fee_amount: string;
+      whatsapp_group_link: string | null;
       status: string;
       is_published: boolean;
     }>(
-      `SELECT id, title, slug, fee_amount::text, status, is_published FROM courses WHERE id = $1`,
+      `SELECT id, title, slug, fee_amount::text, whatsapp_group_link, status, is_published FROM courses WHERE id = $1`,
       [parsed.data.courseId]
     );
     if (!course || course.status !== "approved" || !course.is_published) {
@@ -166,6 +167,7 @@ export async function POST(req: NextRequest) {
         receiptNumber: receipt,
         transactionRef: txnRef,
         courseSlug: course.slug,
+        whatsappGroupLink: course.whatsapp_group_link || null,
       });
     }
 

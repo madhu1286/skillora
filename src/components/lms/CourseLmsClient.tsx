@@ -16,6 +16,7 @@ import {
   HelpCircle,
   Lock,
   LogOut,
+  MessageCircle,
   MessageSquare,
   PlayCircle,
   ShieldCheck,
@@ -37,6 +38,7 @@ interface LmsPayload {
     slug: string;
     description: string;
     duration: string;
+    whatsapp_group_link?: string | null;
     camera_verification_required: boolean;
   };
   enrollment: { status: string; progress_percent: string } | null;
@@ -532,6 +534,20 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           </div>
         </div>
         <div className="flex items-center gap-2">
+          {data.course.whatsapp_group_link && (
+            <a
+              href={data.course.whatsapp_group_link}
+              target="_blank"
+              rel="noreferrer"
+            >
+              <Button
+                size="sm"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                <MessageCircle className="h-3.5 w-3.5" /> WhatsApp Group
+              </Button>
+            </a>
+          )}
           <Badge variant="cyan">75% Exam Mastery Bar</Badge>
           <Button
             variant="outline"

@@ -9,6 +9,8 @@ import {
   ArrowRight,
   CheckCircle2,
   CreditCard,
+  ExternalLink,
+  MessageCircle,
   ShieldCheck,
   Smartphone,
   UserCheck,
@@ -126,6 +128,7 @@ function RegistrationWizard() {
     receiptNumber: string;
     transactionRef: string;
     courseSlug: string;
+    whatsappGroupLink?: string | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   const [missingFields, setMissingFields] = useState<Set<string>>(new Set());
@@ -214,6 +217,7 @@ function RegistrationWizard() {
     receiptNumber: string;
     transactionRef: string;
     courseSlug: string;
+    whatsappGroupLink?: string | null;
   }) => {
     setVerifiedReceipt(receipt);
     setStep(6);
@@ -223,11 +227,15 @@ function RegistrationWizard() {
     toast({
       type: "success",
       title: "Enrollment Confirmed!",
-      description: `Receipt ${receipt.receiptNumber} verified. Opening your course modules...`,
+      description: receipt.whatsappGroupLink
+        ? `Receipt ${receipt.receiptNumber} verified. You can join the WhatsApp group or start learning!`
+        : `Receipt ${receipt.receiptNumber} verified. Opening your course modules...`,
     });
-    setTimeout(() => {
-      router.push(`/student/courses/${receipt.courseSlug}`);
-    }, 900);
+    if (!receipt.whatsappGroupLink) {
+      setTimeout(() => {
+        router.push(`/student/courses/${receipt.courseSlug}`);
+      }, 900);
+    }
   };
 
   const handleCreateOrder = async () => {
@@ -271,6 +279,7 @@ function RegistrationWizard() {
           receiptNumber: data.receiptNumber,
           transactionRef: data.transactionRef,
           courseSlug: data.courseSlug,
+          whatsappGroupLink: data.whatsappGroupLink,
         });
         return;
       }
@@ -319,6 +328,7 @@ function RegistrationWizard() {
       receiptNumber: data.receiptNumber,
       transactionRef: data.transactionRef,
       courseSlug: data.courseSlug,
+      whatsappGroupLink: data.whatsappGroupLink,
     });
   };
 
@@ -796,6 +806,22 @@ function RegistrationWizard() {
             Taking you to your course modules &amp; submodules now...
           </p>
           <div className="flex flex-wrap justify-center gap-3">
+            {verifiedReceipt.whatsappGroupLink && (
+              <a
+                href={verifiedReceipt.whatsappGroupLink}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <Button
+                  size="lg"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  <MessageCircle className="h-4 w-4" />
+                  Join Course WhatsApp Group
+                  <ExternalLink className="h-4 w-4" />
+                </Button>
+              </a>
+            )}
             <Link href={`/student/courses/${verifiedReceipt.courseSlug}`}>
               <Button variant="primary" size="lg">
                 Start Learning Now →

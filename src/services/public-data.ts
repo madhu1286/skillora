@@ -70,10 +70,11 @@ export async function getPublicHomeData() {
       mode: string;
       seat_limit: number;
       fee_amount: string;
+      whatsapp_group_link: string | null;
       status: string;
     }>(
       `SELECT id, title, slug, description, speaker_name, speaker_role,
-              workshop_date::text, duration_minutes, mode, seat_limit, fee_amount::text, status
+              workshop_date::text, duration_minutes, mode, seat_limit, fee_amount::text, whatsapp_group_link, status
        FROM workshops
        WHERE status IN ('upcoming', 'live')
        ORDER BY workshop_date ASC`

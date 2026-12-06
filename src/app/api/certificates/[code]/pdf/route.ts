@@ -17,6 +17,7 @@ export async function GET(
   const cert = await queryOne<{
     certificate_code: string;
     recipient_name: string;
+    certificate_type: string | null;
     program_title: string;
     duration_text: string;
     completion_date: string;
@@ -24,8 +25,8 @@ export async function GET(
     qr_verify_url: string;
     status: string;
   }>(
-    `SELECT certificate_code, recipient_name, program_title, duration_text,
-            completion_date::text, issue_date::text, qr_verify_url, status
+    `SELECT certificate_code, recipient_name, COALESCE(certificate_type, 'achievement') AS certificate_type,
+            program_title, duration_text, completion_date::text, issue_date::text, qr_verify_url, status
      FROM certificates
      WHERE UPPER(certificate_code) = $1`,
     [safeCode]
@@ -61,6 +62,7 @@ export async function GET(
       completionDate: cert.completion_date,
       issueDate: cert.issue_date,
       verifyUrl: cert.qr_verify_url,
+      certificateType: cert.certificate_type || undefined,
     });
     await saveCertificatePdf(cert.certificate_code, pdfBuffer);
   }

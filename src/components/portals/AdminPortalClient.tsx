@@ -17,6 +17,7 @@ import {
   Layers,
   LayoutDashboard,
   Mail,
+  MessageCircle,
   Palette,
   Plus,
   RefreshCw,
@@ -161,7 +162,23 @@ interface AdminData {
     workshop_date: string;
     mode: string;
     seat_limit: number;
+    whatsapp_group_link?: string | null;
     status: string;
+  }>;
+  workshopRegistrations?: Array<{
+    id: string;
+    workshop_id: string;
+    participant_name: string;
+    participant_email: string;
+    participant_phone?: string | null;
+    college_name?: string | null;
+    attendance_status: string;
+    certificate_issued: boolean;
+    certificate_type?: string | null;
+    certificate_code?: string | null;
+    registered_at: string;
+    workshop_title: string;
+    workshop_status: string;
   }>;
   cms: {
     brand?: { heroHeadline?: string; heroDescription?: string; announcementBanner?: string };
@@ -275,6 +292,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     courseType: "skill_program",
     feeAmount: "2999",
     instructorId: "",
+    whatsappGroupLink: "",
   });
   const [newCourseCurriculum, setNewCourseCurriculum] = useState<CurriculumState>(
     createInitialCurriculumState
@@ -302,7 +320,12 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     workshopDate: "",
     mode: "online",
     feeAmount: "0",
+    whatsappGroupLink: "",
   });
+  const [workshopCertType, setWorkshopCertType] = useState<
+    Record<string, "participation" | "appreciation" | "completion">
+  >({});
+  const [workshopWhatsappDraft, setWorkshopWhatsappDraft] = useState<Record<string, string>>({});
   const [newInternship, setNewInternship] = useState({
     title: "",
     description: "",
@@ -901,6 +924,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         courseType: "skill_program",
                         feeAmount: "",
                         instructorId: "",
+                        whatsappGroupLink: "",
                       })
                     }
                   >
@@ -977,6 +1001,19 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                   </div>
                 </div>
                 <div>
+                  <label className="text-xs font-semibold">
+                    Course WhatsApp Group Link (Optional — shown to students after enrolling)
+                  </label>
+                  <Input
+                    placeholder="https://chat.whatsapp.com/..."
+                    value={newCourse.whatsappGroupLink}
+                    onChange={(e) =>
+                      setNewCourse({ ...newCourse, whatsappGroupLink: e.target.value })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+                <div>
                   <label className="text-xs font-semibold">Course Description * (min 10 characters)</label>
                   <Textarea
                     placeholder="Describe the curriculum, modules, and skills students will learn..."
@@ -1014,6 +1051,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           courseType: "skill_program",
                           feeAmount: "2999",
                           instructorId: "",
+                          whatsappGroupLink: "",
                         });
                         setNewCourseCurriculum(createInitialCurriculumState());
                       }
@@ -1523,6 +1561,13 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                       <option value="offline">Offline</option>
                     </Select>
                   </div>
+                  <Input
+                    placeholder="WhatsApp Group Link (https://chat.whatsapp.com/...)"
+                    value={newWorkshop.whatsappGroupLink}
+                    onChange={(e) =>
+                      setNewWorkshop({ ...newWorkshop, whatsappGroupLink: e.target.value })
+                    }
+                  />
                   <Button
                     onClick={() =>
                       runAction(
@@ -1537,6 +1582,184 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                   </Button>
                 </Card>
               </div>
+
+              {/* Workshop Registrations, WhatsApp Links & Certificate Approval */}
+              <Card className="p-6 space-y-4">
+                <div>
+                  <h3 className="font-bold text-lg">
+                    Workshops, WhatsApp Links &amp; Certificate Approvals
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Approve participants after workshop completion to generate and email their
+                    Participation or Appreciation PDF certificates automatically.
+                  </p>
+                </div>
+
+                {data.workshops.length === 0 ? (
+                  <EmptyState
+                    title="No workshops scheduled"
+                    description="Schedule a workshop above to start accepting direct student registrations."
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {data.workshops.map((w) => {
+                      const regs = (data.workshopRegistrations || []).filter(
+                        (r) => r.workshop_id === w.id
+                      );
+                      const pendingCount = regs.filter((r) => !r.certificate_issued).length;
+                      const chosenType = workshopCertType[w.id] || "participation";
+                      const waVal =
+                        workshopWhatsappDraft[w.id] ?? w.whatsapp_group_link ?? "";
+
+                      return (
+                        <div
+                          key={w.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <Badge variant={w.status === "completed" ? "success" : "cyan"}>
+                                  {w.status.toUpperCase()}
+                                </Badge>
+                                <span className="text-xs text-slate-500">
+                                  {formatDate(w.workshop_date)} &bull; {regs.length} registered
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-base mt-1">{w.title}</h4>
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Select
+                                value={chosenType}
+                                onChange={(e) =>
+                                  setWorkshopCertType({
+                                    ...workshopCertType,
+                                    [w.id]: e.target.value as
+                                      | "participation"
+                                      | "appreciation"
+                                      | "completion",
+                                  })
+                                }
+                                className="h-9 text-xs w-48"
+                              >
+                                <option value="participation">Participation Certificate</option>
+                                <option value="appreciation">Appreciation Certificate</option>
+                                <option value="completion">Completion Certificate</option>
+                              </Select>
+                              <Button
+                                size="sm"
+                                variant="cyan"
+                                disabled={pendingCount === 0}
+                                onClick={() =>
+                                  runAction(
+                                    "/api/admin/workshops",
+                                    "PATCH",
+                                    {
+                                      action: "approve_all_certificates",
+                                      workshopId: w.id,
+                                      certificateType: chosenType,
+                                    },
+                                    "Workshop Certificates Issued & Emailed"
+                                  )
+                                }
+                              >
+                                <Award className="h-3.5 w-3.5" />
+                                Approve All &amp; Email ({pendingCount})
+                              </Button>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Input
+                              placeholder="Workshop WhatsApp Group Link (https://chat.whatsapp.com/...)"
+                              value={waVal}
+                              onChange={(e) =>
+                                setWorkshopWhatsappDraft({
+                                  ...workshopWhatsappDraft,
+                                  [w.id]: e.target.value,
+                                })
+                              }
+                            />
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() =>
+                                runAction(
+                                  "/api/admin/workshops",
+                                  "PATCH",
+                                  {
+                                    action: "update_whatsapp",
+                                    workshopId: w.id,
+                                    whatsappGroupLink: waVal,
+                                  },
+                                  "WhatsApp Group Link Saved"
+                                )
+                              }
+                            >
+                              <MessageCircle className="h-3.5 w-3.5" /> Save WhatsApp Link
+                            </Button>
+                          </div>
+
+                          {regs.length > 0 && (
+                            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                              {regs.map((r) => (
+                                <div
+                                  key={r.id}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs"
+                                >
+                                  <div>
+                                    <p className="font-bold">
+                                      {r.participant_name}{" "}
+                                      <span className="font-mono font-normal text-slate-500">
+                                        ({r.participant_email})
+                                      </span>
+                                    </p>
+                                    {(r.college_name || r.participant_phone) && (
+                                      <p className="text-[11px] text-slate-500">
+                                        {r.college_name || ""}
+                                        {r.college_name && r.participant_phone ? " • " : ""}
+                                        {r.participant_phone || ""}
+                                      </p>
+                                    )}
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {r.certificate_issued ? (
+                                      <Badge variant="success">
+                                        Issued: {r.certificate_code} (
+                                        {(r.certificate_type || "participation").toUpperCase()})
+                                      </Badge>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        onClick={() =>
+                                          runAction(
+                                            "/api/admin/workshops",
+                                            "PATCH",
+                                            {
+                                              action: "approve_certificate",
+                                              registrationId: r.id,
+                                              certificateType: chosenType,
+                                            },
+                                            `Certificate Sent to ${r.participant_email}`
+                                          )
+                                        }
+                                      >
+                                        Approve &amp; Send Mail
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
 
               <Card className="p-6 space-y-3">
                 <h3 className="font-bold text-lg">Internship Applications</h3>

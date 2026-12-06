@@ -114,6 +114,7 @@ CREATE TABLE IF NOT EXISTS courses (
   image_url TEXT,
   duration TEXT NOT NULL,
   module_count INTEGER NOT NULL DEFAULT 0,
+  whatsapp_group_link TEXT,
   course_type TEXT NOT NULL DEFAULT 'skill_program' CHECK (course_type IN ('skill_program', 'certification', 'bootcamp', 'diploma')),
   fee_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
   currency TEXT NOT NULL DEFAULT 'INR',
@@ -452,6 +453,7 @@ CREATE TABLE IF NOT EXISTS internship_programs (
   internship_type TEXT NOT NULL CHECK (internship_type IN ('short_term', 'long_term', 'online', 'project_based')),
   duration TEXT NOT NULL,
   module_count INTEGER NOT NULL DEFAULT 0,
+  whatsapp_group_link TEXT,
   start_date DATE,
   end_date DATE,
   eligibility TEXT,
@@ -515,6 +517,7 @@ CREATE TABLE IF NOT EXISTS workshops (
   duration_minutes INTEGER NOT NULL DEFAULT 120,
   mode TEXT NOT NULL DEFAULT 'online' CHECK (mode IN ('online', 'hybrid', 'offline')),
   meeting_link TEXT,
+  whatsapp_group_link TEXT,
   seat_limit INTEGER NOT NULL DEFAULT 100,
   fee_amount NUMERIC(10,2) NOT NULL DEFAULT 0,
   materials_url TEXT,
@@ -528,23 +531,35 @@ CREATE TABLE IF NOT EXISTS workshops (
 CREATE TABLE IF NOT EXISTS workshop_registrations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   workshop_id UUID NOT NULL REFERENCES workshops(id) ON DELETE CASCADE,
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  participant_name TEXT,
+  participant_email TEXT,
+  participant_phone TEXT,
+  college_name TEXT,
   payment_id UUID REFERENCES payments(id) ON DELETE SET NULL,
   attendance_status TEXT NOT NULL DEFAULT 'registered' CHECK (attendance_status IN ('registered', 'attended', 'absent')),
   certificate_issued BOOLEAN NOT NULL DEFAULT FALSE,
+  certificate_type TEXT DEFAULT 'participation',
+  certificate_code TEXT,
   registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   UNIQUE(workshop_id, user_id)
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_workshop_reg_email
+  ON workshop_registrations(workshop_id, LOWER(participant_email))
+  WHERE participant_email IS NOT NULL;
 
 -- 31. Certificates
 CREATE TABLE IF NOT EXISTS certificates (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   certificate_code TEXT NOT NULL UNIQUE,
-  user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   course_id UUID REFERENCES courses(id) ON DELETE SET NULL,
   internship_id UUID REFERENCES internship_programs(id) ON DELETE SET NULL,
   workshop_id UUID REFERENCES workshops(id) ON DELETE SET NULL,
   recipient_name TEXT NOT NULL,
+  recipient_email TEXT,
+  certificate_type TEXT NOT NULL DEFAULT 'achievement',
   program_title TEXT NOT NULL,
   duration_text TEXT NOT NULL,
   completion_date DATE NOT NULL,

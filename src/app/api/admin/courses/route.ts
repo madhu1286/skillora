@@ -25,6 +25,7 @@ const createCourseSchema = z.object({
   cameraVerificationRequired: z.boolean().default(true),
   requiresAdminCertApproval: z.boolean().default(false),
   autoPublish: z.boolean().default(true),
+  whatsappGroupLink: z.string().optional().nullable(),
 }).merge(curriculumPayloadSchema);
 
 export async function POST(req: NextRequest) {
@@ -46,14 +47,14 @@ export async function POST(req: NextRequest) {
     const row = await queryOne<{ id: string }>(
       `INSERT INTO courses (
         course_code, title, slug, description, category_id, duration, module_count, course_type,
-        fee_amount, instructor_id, skills_covered, learning_outcomes,
+        fee_amount, instructor_id, whatsapp_group_link, skills_covered, learning_outcomes,
         camera_verification_required, requires_admin_cert_approval,
         status, is_published, created_by, approved_by
       ) VALUES (
         $1, $2, $3, $4, $5, $6, $7, $8,
-        $9, $10, $11::jsonb, $12::jsonb,
-        $13, $14,
-        $15, $16, $17, $17
+        $9, $10, $11, $12::jsonb, $13::jsonb,
+        $14, $15,
+        $16, $17, $18, $18
       ) RETURNING id`,
       [
         d.courseCode.toUpperCase(),
@@ -66,6 +67,7 @@ export async function POST(req: NextRequest) {
         d.courseType,
         d.feeAmount,
         d.instructorId ?? null,
+        d.whatsappGroupLink?.trim() || null,
         JSON.stringify(d.skillsCovered),
         JSON.stringify(d.learningOutcomes),
         d.cameraVerificationRequired,

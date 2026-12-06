@@ -2,7 +2,11 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { query, queryOne, resetDatabaseForTests } from "@/lib/db";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth/session";
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
-import { checkCourseCertificateEligibility, renderCertificatePdfBuffer } from "@/lib/certificates/generator";
+import {
+  checkCourseCertificateEligibility,
+  issueWorkshopCertificate,
+  renderCertificatePdfBuffer,
+} from "@/lib/certificates/generator";
 import {
   buildDefaultFinalAssessmentQuestions,
   buildDefaultModuleQuizQuestions,
@@ -276,5 +280,54 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     const afterComplete = await checkCourseCertificateEligibility(student!.id, created!.id);
     expect(afterComplete.eligible).toBe(true);
     expect(afterComplete.reasons).toHaveLength(0);
+  });
+
+  it("supports guest workshop registration with WhatsApp link and admin-approved participation/appreciation certificates", async () => {
+    const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+    const ws = await queryOne<{ id: string }>(
+      `INSERT INTO workshops (
+         title, slug, description, speaker_name, workshop_date, whatsapp_group_link, created_by
+       ) VALUES (
+         'System Design Live Clinic', 'system-design-live-clinic', 'Hands-on workshop', 'Mentor Kiran',
+         NOW() + INTERVAL '2 days', 'https://chat.whatsapp.com/TestInvite123', $1
+       ) RETURNING id`,
+      [admin!.id]
+    );
+
+    // Guest registration without user_id (exact student name & email only)
+    const reg = await queryOne<{ id: string }>(
+      `INSERT INTO workshop_registrations (
+         workshop_id, user_id, participant_name, participant_email, college_name
+       ) VALUES ($1, NULL, 'Gopi Jai Deep Sai', 'guest.participant@gmail.com', 'NSRIT')
+       RETURNING id`,
+      [ws!.id]
+    );
+
+    const issued = await issueWorkshopCertificate({
+      registrationId: reg!.id,
+      certificateType: "appreciation",
+      issuedBy: admin!.id,
+    });
+    expect(issued.status).toBe("valid");
+    expect(issued.certificate_code).toMatch(/^SKL-\d{4}-\d{5}$/);
+
+    const certRow = await queryOne<{
+      recipient_name: string;
+      recipient_email: string;
+      certificate_type: string;
+    }>(
+      `SELECT recipient_name, recipient_email, certificate_type FROM certificates WHERE id = $1`,
+      [issued.id]
+    );
+    expect(certRow?.recipient_name).toBe("Gopi Jai Deep Sai");
+    expect(certRow?.recipient_email).toBe("guest.participant@gmail.com");
+    expect(certRow?.certificate_type).toBe("appreciation");
+
+    const updatedReg = await queryOne<{ certificate_issued: boolean; attendance_status: string }>(
+      `SELECT certificate_issued, attendance_status FROM workshop_registrations WHERE id = $1`,
+      [reg!.id]
+    );
+    expect(updatedReg?.certificate_issued).toBe(true);
+    expect(updatedReg?.attendance_status).toBe("attended");
   });
 });

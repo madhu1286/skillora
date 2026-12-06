@@ -133,8 +133,12 @@ export async function POST(req: NextRequest) {
       [payment.id]
     );
 
-    const course = await queryOne<{ title: string; slug: string }>(
-      `SELECT title, slug FROM courses WHERE id = $1`,
+    const course = await queryOne<{
+      title: string;
+      slug: string;
+      whatsapp_group_link: string | null;
+    }>(
+      `SELECT title, slug, whatsapp_group_link FROM courses WHERE id = $1`,
       [payment.course_id]
     );
 
@@ -214,6 +218,7 @@ export async function POST(req: NextRequest) {
       receiptNumber: payment.receipt_number,
       transactionRef: txnRef,
       courseSlug: course?.slug,
+      whatsappGroupLink: course?.whatsapp_group_link || null,
     });
   } catch (err) {
     if (err instanceof AuthError) {
