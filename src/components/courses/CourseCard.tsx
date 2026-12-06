@@ -1,8 +1,11 @@
+"use client";
+
 import React from "react";
 import Link from "next/link";
-import { ArrowRight, Clock, ShieldCheck, Sparkles } from "lucide-react";
+import { ArrowRight, BookOpen, Clock, ShieldCheck, Sparkles } from "lucide-react";
 import { Badge, Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { useClientSession } from "@/lib/auth/client-session";
 import { formatCurrency } from "@/lib/utils";
 
 export interface PublicCourseCardData {
@@ -21,7 +24,15 @@ export interface PublicCourseCardData {
   camera_verification_required?: boolean;
 }
 
-export function CourseCard({ course }: { course: PublicCourseCardData }) {
+export function CourseCard({
+  course,
+  enrolled,
+}: {
+  course: PublicCourseCardData;
+  enrolled?: boolean;
+}) {
+  const { enrolledCourseIds } = useClientSession();
+  const isEnrolled = enrolled ?? enrolledCourseIds.includes(course.id);
   const skills = Array.isArray(course.skills_covered)
     ? course.skills_covered
     : [];
@@ -105,12 +116,22 @@ export function CourseCard({ course }: { course: PublicCourseCardData }) {
               View Details
             </Button>
           </Link>
-          <Link href={`/registration?course=${course.slug}`}>
-            <Button variant="primary" size="sm" className="w-full">
-              Enroll Now
-              <ArrowRight className="h-3.5 w-3.5" />
-            </Button>
-          </Link>
+          {isEnrolled ? (
+            <Link href={`/student/courses/${course.slug}`}>
+              <Button variant="cyan" size="sm" className="w-full">
+                <BookOpen className="h-3.5 w-3.5" />
+                Start Learning
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          ) : (
+            <Link href={`/registration?course=${course.slug}`}>
+              <Button variant="primary" size="sm" className="w-full">
+                Enroll Now
+                <ArrowRight className="h-3.5 w-3.5" />
+              </Button>
+            </Link>
+          )}
         </div>
       </CardContent>
     </Card>

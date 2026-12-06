@@ -216,9 +216,9 @@ export default async function CourseDetailPage({
             </div>
 
             {isEnrolled ? (
-              <Link href="/student">
+              <Link href={`/student/courses/${course.slug}`}>
                 <Button variant="cyan" size="lg" className="w-full">
-                  Open in Student LMS →
+                  Start Learning →
                 </Button>
               </Link>
             ) : (

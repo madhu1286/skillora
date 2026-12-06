@@ -292,6 +292,9 @@ function RegistrationWizard() {
       courseSlug: data.courseSlug,
     });
     setStep(6);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("grindit-up-auth-changed"));
+    }
     toast({
       type: "success",
       title: "Enrollment Confirmed!",

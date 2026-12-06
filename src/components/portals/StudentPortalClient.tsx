@@ -499,7 +499,11 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                       Mentor: {enr.mentor_name || "Pending Admin Assignment"}
                     </p>
                     <Link href={`/student/courses/${enr.slug}`}>
-                      <Button className="w-full">Launch Course LMS (Lectures, Quizzes & Exams) →</Button>
+                      <Button className="w-full">
+                        {Number(enr.progress_percent) > 0
+                          ? "Continue Learning (Modules & Quizzes) →"
+                          : "Start Learning (Modules & Quizzes) →"}
+                      </Button>
                     </Link>
                   </Card>
                 ))}
@@ -510,6 +514,11 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                 <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                   {data.catalogCourses.map((c) => {
                     const wished = data.wishlist.some((w) => w.course_id === c.id);
+                    const enrolled = data.enrollments.some(
+                      (enr) =>
+                        enr.course_id === c.id &&
+                        ["active", "completed"].includes(enr.status)
+                    );
                     return (
                       <div
                         key={c.id}
@@ -522,9 +531,17 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                           </p>
                         </div>
                         <div className="flex gap-2">
-                          <Link href={`/registration?course=${c.slug}`} className="flex-1">
-                            <Button size="sm" className="w-full">Enroll</Button>
-                          </Link>
+                          {enrolled ? (
+                            <Link href={`/student/courses/${c.slug}`} className="flex-1">
+                              <Button size="sm" variant="cyan" className="w-full">
+                                Start Learning →
+                              </Button>
+                            </Link>
+                          ) : (
+                            <Link href={`/registration?course=${c.slug}`} className="flex-1">
+                              <Button size="sm" className="w-full">Enroll</Button>
+                            </Link>
+                          )}
                           <Button
                             size="sm"
                             variant="outline"
@@ -935,17 +952,30 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                   <p className="text-xs text-slate-500">No courses saved in your wishlist yet.</p>
                 ) : (
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {data.wishlist.map((w) => (
-                      <div key={w.id} className="flex items-center justify-between rounded-xl border p-3 text-sm">
-                        <div>
-                          <p className="font-bold">{w.title}</p>
-                          <p className="text-xs text-slate-500">{w.duration} • {formatCurrency(w.fee_amount)}</p>
+                    {data.wishlist.map((w) => {
+                      const enrolled = data.enrollments.some(
+                        (enr) =>
+                          enr.course_id === w.course_id &&
+                          ["active", "completed"].includes(enr.status)
+                      );
+                      return (
+                        <div key={w.id} className="flex items-center justify-between rounded-xl border p-3 text-sm">
+                          <div>
+                            <p className="font-bold">{w.title}</p>
+                            <p className="text-xs text-slate-500">{w.duration} • {formatCurrency(w.fee_amount)}</p>
+                          </div>
+                          {enrolled ? (
+                            <Link href={`/student/courses/${w.slug}`}>
+                              <Button size="sm" variant="cyan">Start Learning →</Button>
+                            </Link>
+                          ) : (
+                            <Link href={`/registration?course=${w.slug}`}>
+                              <Button size="sm">Enroll</Button>
+                            </Link>
+                          )}
                         </div>
-                        <Link href={`/registration?course=${w.slug}`}>
-                          <Button size="sm">Enroll</Button>
-                        </Link>
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 )}
               </Card>
