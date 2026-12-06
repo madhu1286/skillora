@@ -5,7 +5,7 @@ import { InternshipShowcase } from "@/components/public/HomeInteractiveSections"
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function InternshipsPublicPage() {
   const data = await getPublicHomeData();

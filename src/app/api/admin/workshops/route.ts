@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { slugify } from "@/lib/utils";
+import { revalidatePublicPages } from "@/lib/cache";
 
 export async function POST(req: NextRequest) {
   try {
@@ -46,6 +47,8 @@ export async function POST(req: NextRequest) {
         admin.id,
       ]
     );
+
+    revalidatePublicPages();
 
     return NextResponse.json({ id: row!.id, message: "Workshop created" }, { status: 201 });
   } catch (err) {

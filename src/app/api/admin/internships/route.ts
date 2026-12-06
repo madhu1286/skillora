@@ -3,6 +3,7 @@ import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { createNotification } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
+import { revalidatePublicPages } from "@/lib/cache";
 
 export async function POST(req: NextRequest) {
   try {
@@ -46,6 +47,8 @@ export async function POST(req: NextRequest) {
         mentorId || null,
       ]
     );
+
+    revalidatePublicPages();
 
     return NextResponse.json({ id: row!.id, message: "Internship created" }, { status: 201 });
   } catch (err) {

@@ -3,6 +3,7 @@ import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { createNotification } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
+import { revalidatePublicPages } from "@/lib/cache";
 
 async function assertFacultyCourse(userId: string, role: string, courseId: string) {
   if (role === "admin") return;
@@ -124,6 +125,7 @@ export async function POST(req: NextRequest) {
           user.id,
         ]
       );
+      revalidatePublicPages();
       return NextResponse.json({ message: "Workshop scheduled!" }, { status: 201 });
     }
 

@@ -215,9 +215,9 @@ function ResetPasswordInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to complete action");
+      window.dispatchEvent(new Event("skillora-auth-changed"));
       toast({ type: "success", title: "Success", description: data.message });
-      router.push(data.redirectTo || "/student");
-      router.refresh();
+      router.replace(data.redirectTo || "/student");
     } catch (err) {
       toast({
         type: "error",

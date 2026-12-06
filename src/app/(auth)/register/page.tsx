@@ -214,13 +214,13 @@ function RegisterContent() {
         return;
       }
 
+      window.dispatchEvent(new Event("skillora-auth-changed"));
       toast({
         type: "success",
         title: "Account Created!",
         description: "Welcome to Skillora. Opening your student portal...",
       });
-      router.push(data.redirectTo || "/student");
-      router.refresh();
+      router.replace(data.redirectTo || "/student");
     } catch (err) {
       toast({
         type: "error",

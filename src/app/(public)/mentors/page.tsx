@@ -5,7 +5,7 @@ import { getPublicHomeData } from "@/services/public-data";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function MentorsPublicPage() {
   const data = await getPublicHomeData();

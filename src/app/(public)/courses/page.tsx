@@ -3,7 +3,7 @@ import { getPublicHomeData } from "@/services/public-data";
 import { CourseCatalogClient } from "@/components/courses/CourseCatalogClient";
 import { Badge } from "@/components/ui/card";
 
-export const dynamic = "force-dynamic";
+export const revalidate = 60;
 
 export default async function CoursesPage() {
   const data = await getPublicHomeData();

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
+import { revalidatePublicPages } from "@/lib/cache";
 
 export async function PUT(req: NextRequest) {
   try {
@@ -31,6 +32,8 @@ export async function PUT(req: NextRequest) {
       entityType: "homepage_content",
       entityId: sectionKey,
     });
+
+    revalidatePublicPages();
 
     return NextResponse.json({ message: `Updated ${sectionKey} content` });
   } catch (err) {

@@ -125,14 +125,14 @@ export async function POST(req: NextRequest) {
     });
     await setSessionCookie(token);
 
-    await logAudit({
+    void logAudit({
       actorId: user.id,
       actorRole: user.role,
       action: "USER_LOGIN",
       entityType: "user",
       entityId: user.id,
       ipAddress: ip,
-    });
+    }).catch(() => {});
 
     return NextResponse.json({
       user: {

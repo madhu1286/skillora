@@ -5,6 +5,7 @@ import { AuthError, requireRole } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
 import { sendEmail, createNotification } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
+import { revalidatePublicPages } from "@/lib/cache";
 
 const createCourseSchema = z.object({
   courseCode: z.string().min(3, "Course code must be at least 3 characters"),
@@ -76,6 +77,8 @@ export async function POST(req: NextRequest) {
       entityId: row!.id,
       details: { title: d.title, courseCode: d.courseCode },
     });
+
+    revalidatePublicPages();
 
     return NextResponse.json({ id: row!.id, message: "Course created" }, { status: 201 });
   } catch (err) {
@@ -242,6 +245,8 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
+    revalidatePublicPages();
+
     return NextResponse.json({ message: "Course updated" });
   } catch (err) {
     if (err instanceof AuthError) {
@@ -264,6 +269,8 @@ export async function DELETE(req: NextRequest) {
       entityType: "course",
       entityId: id,
     });
+    revalidatePublicPages();
+
     return NextResponse.json({ message: "Course deleted" });
   } catch (err) {
     if (err instanceof AuthError) {

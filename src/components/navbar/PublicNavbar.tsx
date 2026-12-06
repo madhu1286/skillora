@@ -35,33 +35,54 @@ const ROLE_PORTAL_LABELS: Record<string, string> = {
   staff: "Staff Portal",
 };
 
+let cachedNavUser: SessionUser | null | undefined = undefined;
+
 export function PublicNavbar() {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
-  const [user, setUser] = useState<SessionUser | null>(null);
-  const [authChecked, setAuthChecked] = useState(false);
+  const [user, setUser] = useState<SessionUser | null>(
+    cachedNavUser === undefined ? null : cachedNavUser
+  );
+  const [authChecked, setAuthChecked] = useState(cachedNavUser !== undefined);
   const [userMenuOpen, setUserMenuOpen] = useState(false);
   const menuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     let active = true;
-    fetch("/api/auth/me", { cache: "no-store" })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!active) return;
-        setUser(data?.user ?? null);
+    const loadSession = (force = false) => {
+      if (!force && cachedNavUser !== undefined) {
+        setUser(cachedNavUser);
         setAuthChecked(true);
-      })
-      .catch(() => {
-        if (!active) return;
-        setUser(null);
-        setAuthChecked(true);
-      });
+        return;
+      }
+      fetch("/api/auth/me", { cache: "no-store" })
+        .then((res) => (res.ok ? res.json() : null))
+        .then((data) => {
+          if (!active) return;
+          cachedNavUser = data?.user ?? null;
+          setUser(cachedNavUser ?? null);
+          setAuthChecked(true);
+        })
+        .catch(() => {
+          if (!active) return;
+          setUser(null);
+          setAuthChecked(true);
+        });
+    };
+
+    loadSession(cachedNavUser === undefined);
+
+    const onAuthChanged = () => {
+      cachedNavUser = undefined;
+      loadSession(true);
+    };
+    window.addEventListener("skillora-auth-changed", onAuthChanged);
     return () => {
       active = false;
+      window.removeEventListener("skillora-auth-changed", onAuthChanged);
     };
-  }, [pathname]);
+  }, []);
 
   useEffect(() => {
     const onDocClick = (e: MouseEvent) => {
@@ -76,9 +97,10 @@ export function PublicNavbar() {
   const handleSignOut = async () => {
     setUserMenuOpen(false);
     setOpen(false);
-    await fetch("/api/auth/logout", { method: "POST" });
+    cachedNavUser = null;
     setUser(null);
-    router.refresh();
+    await fetch("/api/auth/logout", { method: "POST" });
+    window.dispatchEvent(new Event("skillora-auth-changed"));
   };
 
   const portalHref = user ? `/${user.role}` : "/login";

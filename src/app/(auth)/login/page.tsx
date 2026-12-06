@@ -66,6 +66,14 @@ function LoginContent() {
   const [submitting, setSubmitting] = useState(false);
   const [activeUser, setActiveUser] = useState<SessionUser | null>(null);
 
+  const nextParam = params.get("next") || "";
+  const initialTab: PortalTab = nextParam.startsWith("/admin")
+    ? "admin"
+    : nextParam.startsWith("/faculty") || nextParam.startsWith("/mentor")
+    ? "faculty_mentor"
+    : "student";
+  const [portalTab, setPortalTab] = useState<PortalTab>(initialTab);
+
   useEffect(() => {
     fetch("/api/auth/me", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
@@ -75,13 +83,15 @@ function LoginContent() {
       .catch(() => {});
   }, []);
 
-  const nextParam = params.get("next") || "";
-  const initialTab: PortalTab = nextParam.startsWith("/admin")
-    ? "admin"
-    : nextParam.startsWith("/faculty") || nextParam.startsWith("/mentor")
-    ? "faculty_mentor"
-    : "student";
-  const [portalTab, setPortalTab] = useState<PortalTab>(initialTab);
+  useEffect(() => {
+    const target =
+      portalTab === "admin"
+        ? "/admin"
+        : portalTab === "student"
+        ? "/student"
+        : "/faculty";
+    router.prefetch(nextParam || target);
+  }, [portalTab, nextParam, router]);
 
   const verifiedParam = params.get("verified");
 
@@ -105,14 +115,14 @@ function LoginContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sign in failed");
 
+      window.dispatchEvent(new Event("skillora-auth-changed"));
       toast({
         type: "success",
         title: `Welcome back, ${data.user.full_name}`,
         description: `Opening ${data.user.role.toUpperCase()} portal...`,
       });
       const nextUrl = nextParam || data.redirectTo;
-      router.push(nextUrl);
-      router.refresh();
+      router.replace(nextUrl);
     } catch (err) {
       toast({
         type: "error",

@@ -176,8 +176,8 @@ export function PortalShell({
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    router.push("/login");
-    router.refresh();
+    window.dispatchEvent(new Event("skillora-auth-changed"));
+    router.replace("/login");
   };
 
   const avatarSrc =

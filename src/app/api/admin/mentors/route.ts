@@ -3,6 +3,7 @@ import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { createNotification, sendEmail } from "@/lib/notifications";
 import { logAudit } from "@/lib/audit";
+import { revalidatePublicPages } from "@/lib/cache";
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,6 +101,7 @@ export async function POST(req: NextRequest) {
         `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
         [courseId, mentorId]
       );
+      revalidatePublicPages();
       return NextResponse.json({ message: "Mentor linked to course" });
     }
 
@@ -109,6 +111,7 @@ export async function POST(req: NextRequest) {
         `UPDATE mentors SET availability_status = $1, updated_at = NOW() WHERE id = $2`,
         [availabilityStatus, mentorId]
       );
+      revalidatePublicPages();
       return NextResponse.json({ message: "Mentor availability updated" });
     }
 

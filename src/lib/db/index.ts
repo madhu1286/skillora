@@ -27,8 +27,8 @@ function createDriver(): DbDriver {
     );
     const pool = new Pool({
       connectionString,
-      max: process.env.VERCEL === "1" ? 2 : 5,
-      idleTimeoutMillis: 3000,
+      max: process.env.VERCEL === "1" ? 6 : 5,
+      idleTimeoutMillis: 2500,
       allowExitOnIdle: true,
       connectionTimeoutMillis: 10000,
       ssl: connectionString.includes("supabase")
