@@ -156,3 +156,42 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({ error: "Failed to update workshop" }, { status: 500 });
   }
 }
+
+export async function DELETE(req: NextRequest) {
+  try {
+    const admin = await requireRole(["admin", "staff"]);
+    const workshopId = req.nextUrl.searchParams.get("id");
+    if (!workshopId) {
+      return NextResponse.json({ error: "Workshop id is required" }, { status: 400 });
+    }
+
+    const existing = await queryOne<{ id: string; title: string }>(
+      `SELECT id, title FROM workshops WHERE id = $1`,
+      [workshopId]
+    );
+    if (!existing) {
+      return NextResponse.json({ error: "Workshop not found" }, { status: 404 });
+    }
+
+    await query(`DELETE FROM workshops WHERE id = $1`, [workshopId]);
+
+    await logAudit({
+      actorId: admin.id,
+      actorRole: admin.role,
+      action: "WORKSHOP_DELETED",
+      entityType: "workshop",
+      entityId: workshopId,
+      details: { title: existing.title },
+    });
+
+    revalidatePublicPages();
+
+    return NextResponse.json({ message: `Workshop "${existing.title}" deleted` });
+  } catch (err) {
+    if (err instanceof AuthError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
+    console.error("[admin/workshops] DELETE error:", err);
+    return NextResponse.json({ error: "Failed to delete workshop" }, { status: 500 });
+  }
+}

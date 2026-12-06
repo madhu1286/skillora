@@ -160,8 +160,10 @@ interface AdminData {
     title: string;
     speaker_name: string;
     workshop_date: string;
+    duration_minutes?: number;
     mode: string;
     seat_limit: number;
+    fee_amount?: string;
     whatsapp_group_link?: string | null;
     status: string;
   }>;
@@ -262,6 +264,10 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     id: string;
     title: string;
     code: string;
+  } | null>(null);
+  const [confirmDeleteWorkshop, setConfirmDeleteWorkshop] = useState<{
+    id: string;
+    title: string;
   } | null>(null);
   const [idCardModal, setIdCardModal] = useState<{
     id: string;
@@ -1583,16 +1589,19 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                 </Card>
               </div>
 
-              {/* Workshop Registrations, WhatsApp Links & Certificate Approval */}
+              {/* Existing Workshops, WhatsApp Links & Certificate Approval */}
               <Card className="p-6 space-y-4">
-                <div>
-                  <h3 className="font-bold text-lg">
-                    Workshops, WhatsApp Links &amp; Certificate Approvals
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Approve participants after workshop completion to generate and email their
-                    Participation or Appreciation PDF certificates automatically.
-                  </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-lg">
+                      Existing Workshops, WhatsApp Links &amp; Certificate Approvals
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Manage scheduled workshops, delete workshops, update WhatsApp group links,
+                      or approve &amp; email Participation/Appreciation certificates.
+                    </p>
+                  </div>
+                  <Badge variant="purple">{data.workshops.length} Workshop(s)</Badge>
                 </div>
 
                 {data.workshops.length === 0 ? (
@@ -1616,20 +1625,42 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           key={w.id}
                           className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
                         >
-                          <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex flex-wrap items-start justify-between gap-3">
                             <div>
-                              <div className="flex items-center gap-2">
+                              <div className="flex flex-wrap items-center gap-2">
                                 <Badge variant={w.status === "completed" ? "success" : "cyan"}>
                                   {w.status.toUpperCase()}
                                 </Badge>
+                                <Badge>{w.mode.toUpperCase()}</Badge>
                                 <span className="text-xs text-slate-500">
-                                  {formatDate(w.workshop_date)} &bull; {regs.length} registered
+                                  {formatDate(w.workshop_date)} &bull; {regs.length}/{w.seat_limit} seats &bull;{" "}
+                                  {formatCurrency(w.fee_amount || 0)}
                                 </span>
                               </div>
                               <h4 className="font-bold text-base mt-1">{w.title}</h4>
+                              <p className="text-xs text-slate-500">
+                                Speaker: {w.speaker_name} &bull; {w.duration_minutes || 120} mins
+                              </p>
                             </div>
 
                             <div className="flex flex-wrap items-center gap-2">
+                              <Select
+                                value={w.status}
+                                onChange={(e) =>
+                                  runAction(
+                                    "/api/admin/workshops",
+                                    "PATCH",
+                                    { workshopId: w.id, status: e.target.value },
+                                    "Workshop Status Updated"
+                                  )
+                                }
+                                className="h-9 text-xs w-32"
+                              >
+                                <option value="upcoming">Upcoming</option>
+                                <option value="live">Live</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </Select>
                               <Select
                                 value={chosenType}
                                 onChange={(e) =>
@@ -1641,7 +1672,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                                       | "completion",
                                   })
                                 }
-                                className="h-9 text-xs w-48"
+                                className="h-9 text-xs w-44"
                               >
                                 <option value="participation">Participation Certificate</option>
                                 <option value="appreciation">Appreciation Certificate</option>
@@ -1666,6 +1697,17 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                               >
                                 <Award className="h-3.5 w-3.5" />
                                 Approve All &amp; Email ({pendingCount})
+                              </Button>
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                                onClick={() =>
+                                  setConfirmDeleteWorkshop({ id: w.id, title: w.title })
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
                               </Button>
                             </div>
                           </div>
@@ -2530,6 +2572,24 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
             "Course Deleted"
           );
           setConfirmDeleteCourse(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteWorkshop)}
+        title={`Delete workshop "${confirmDeleteWorkshop?.title}"?`}
+        description="Permanently delete this workshop and its pending registrations? Existing issued certificates remain verifiable."
+        confirmLabel="Delete Workshop"
+        onCancel={() => setConfirmDeleteWorkshop(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteWorkshop) return;
+          await runAction(
+            `/api/admin/workshops?id=${encodeURIComponent(confirmDeleteWorkshop.id)}`,
+            "DELETE",
+            undefined,
+            "Workshop Deleted"
+          );
+          setConfirmDeleteWorkshop(null);
         }}
       />
 
