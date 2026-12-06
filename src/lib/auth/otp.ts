@@ -63,7 +63,7 @@ export async function dispatchResetOtp(params: {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           to: params.phone,
-          message: `Your Skillora 2-Step Password Reset code is ${otp}. Valid for 15 minutes.`,
+          message: `Your Grindit Up 2-Step Password Reset code is ${otp}. Valid for 15 minutes.`,
         }),
       });
       if (smsRes.ok) {
@@ -86,10 +86,10 @@ export async function dispatchResetOtp(params: {
 
   const mailResult = await sendEmail({
     to: params.email,
-    subject: `Skillora 2-Step Verification Code: ${otp}`,
+    subject: `Grindit Up 2-Step Verification Code: ${otp}`,
     templateName: "reset_password_otp",
     html: `
-      <h2>Skillora 2-Step Verification</h2>
+      <h2>Grindit Up 2-Step Verification</h2>
       <p>Hi ${params.fullName}, use this 6-digit code to verify your password reset request:</p>
       <p style="font-size:28px;font-weight:bold;letter-spacing:6px;">${otp}</p>
       <p>This code expires in 15 minutes.</p>

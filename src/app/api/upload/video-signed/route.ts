@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         process.env.SUPABASE_SERVICE_ROLE_KEY,
         { auth: { autoRefreshToken: false, persistSession: false } }
       );
-      const bucket = "skillora-media";
+      const bucket = "grindit-up-media";
       const { data: buckets } = await supabase.storage.listBuckets();
       if (!buckets?.some((b) => b.name === bucket)) {
         await supabase.storage.createBucket(bucket, {

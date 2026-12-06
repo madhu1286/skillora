@@ -177,7 +177,7 @@ export async function PATCH(req: NextRequest) {
           courseId,
           recommendedCourseId,
           relationshipType || "next",
-          benefitSummary || "Advance to the next recommended Skillora track.",
+          benefitSummary || "Advance to the next recommended Grindit Up track.",
         ]
       );
     } else if (action === "close_batch") {

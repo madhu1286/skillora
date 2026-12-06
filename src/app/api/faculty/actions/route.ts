@@ -121,7 +121,7 @@ export async function POST(req: NextRequest) {
           workshopDate,
           Number(durationMinutes || 90),
           mode || "online",
-          meetingLink || "https://meet.skillora.edu/workshop-live",
+          meetingLink || "https://meet.grinditup.edu/workshop-live",
           user.id,
         ]
       );

@@ -37,7 +37,7 @@ export function HeroBanner({
   };
 }) {
   return (
-    <section className="relative overflow-hidden skillora-gradient text-white">
+    <section className="relative overflow-hidden grindit-gradient text-white">
       <div className="absolute inset-0 opacity-20 bg-[radial-gradient(#22d3ee_1px,transparent_1px)] [background-size:24px_24px]" />
       <div className="relative mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8 lg:py-24 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
         <motion.div
@@ -81,7 +81,7 @@ export function HeroBanner({
                 size="lg"
                 className="bg-violet-600 hover:bg-violet-500"
               >
-                Join Skillora
+                Join Grindit Up
               </Button>
             </Link>
           </div>

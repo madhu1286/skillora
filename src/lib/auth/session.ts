@@ -4,12 +4,12 @@ import { cookies } from "next/headers";
 import { queryOne } from "@/lib/db";
 import type { SessionUser, UserRole } from "@/types";
 
-const SESSION_COOKIE = "skillora_session";
+const SESSION_COOKIE = "grindit_up_session";
 
 function getJwtSecret(): Uint8Array {
   const secret =
     process.env.AUTH_SECRET ||
-    "skillora-dev-jwt-secret-change-in-production-32chars";
+    "grindit-up-dev-jwt-secret-change-in-production-32chars";
   return new TextEncoder().encode(secret);
 }
 

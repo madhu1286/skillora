@@ -177,7 +177,7 @@ export default async function CourseDetailPage({
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">
               <p className="text-[11px] text-slate-500">Instructor</p>
               <p className="text-sm font-bold mt-0.5">
-                {course.instructor_name || "Skillora Faculty"}
+                {course.instructor_name || "Grindit Up Faculty"}
               </p>
             </div>
             <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-3">

@@ -115,7 +115,7 @@ export async function POST(req: NextRequest) {
       const { mentorId, courseId, scheduledAt, topic } = body;
       await query(
         `INSERT INTO mentor_meetings (mentor_id, student_id, course_id, scheduled_at, topic, meeting_link, status)
-         VALUES ($1, $2, $3, $4, $5, 'https://meet.skillora.edu/session-room', 'requested')`,
+         VALUES ($1, $2, $3, $4, $5, 'https://meet.grinditup.edu/session-room', 'requested')`,
         [mentorId, user.id, courseId || null, scheduledAt, topic]
       );
       return NextResponse.json({ message: "Mentor meeting requested!" });

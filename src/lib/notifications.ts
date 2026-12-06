@@ -36,7 +36,7 @@ export async function sendEmail(params: {
   attachments?: EmailAttachment[];
   payload?: Record<string, unknown>;
 }): Promise<{ status: "sent" | "failed" | "queued_no_credentials"; provider: string }> {
-  const fromAddress = process.env.EMAIL_FROM || "Skillora <noreply@skillora.edu>";
+  const fromAddress = process.env.EMAIL_FROM || "Grindit Up <noreply@grinditup.edu>";
   let provider: "resend" | "gmail" | "local_queue" = "local_queue";
   let status: "sent" | "failed" | "queued_no_credentials" = "queued_no_credentials";
   let errorMessage: string | null = null;

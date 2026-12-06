@@ -1,5 +1,5 @@
 -- ==============================================================================
--- SKILLORA Row Level Security Policies (Migration 002)
+-- GRINDIT UP Row Level Security Policies (Migration 002)
 -- Designed for Supabase PostgreSQL when auth.uid() or session claims are active
 -- ==============================================================================
 

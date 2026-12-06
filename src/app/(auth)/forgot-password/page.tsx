@@ -4,7 +4,7 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { KeyRound, Mail, Phone, ShieldCheck } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -46,7 +46,7 @@ function ForgotPasswordInner() {
 
       if (data.otpInfo?.devOtpPreview && typeof window !== "undefined") {
         window.sessionStorage.setItem(
-          "skillora_dev_otp_preview",
+          "grindit-up_dev_otp_preview",
           JSON.stringify(data.otpInfo)
         );
       }
@@ -66,11 +66,11 @@ function ForgotPasswordInner() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 skillora-gradient">
+    <div className="min-h-screen flex items-center justify-center p-4 grindit-gradient">
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
           <Link href="/">
-            <SkilloraLogo inverted size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted size="lg" className="mx-auto" />
           </Link>
         </div>
         <Card className="p-6 sm:p-8 space-y-5 shadow-2xl">
@@ -154,7 +154,7 @@ function ForgotPasswordInner() {
 
 export default function ForgotPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen skillora-gradient" />}>
+    <Suspense fallback={<div className="min-h-screen grindit-gradient" />}>
       <ForgotPasswordInner />
     </Suspense>
   );

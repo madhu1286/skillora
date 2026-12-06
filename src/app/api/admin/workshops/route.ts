@@ -43,7 +43,7 @@ export async function POST(req: NextRequest) {
         mode || "online",
         Number(seatLimit || 100),
         Number(feeAmount || 0),
-        meetingLink || "https://meet.skillora.edu/workshop-live",
+        meetingLink || "https://meet.grinditup.edu/workshop-live",
         admin.id,
       ]
     );

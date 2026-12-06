@@ -21,8 +21,8 @@ import {
   type ThemeTokens,
 } from "@/lib/themes/presets";
 
-const LEGACY_STORAGE_KEY = "skillora_theme";
-const STUDIO_STORAGE_KEY = "skillora_theme_studio_v1";
+const LEGACY_STORAGE_KEY = "grindit_up_theme";
+const STUDIO_STORAGE_KEY = "grindit_up_theme_studio_v1";
 
 export interface StoredThemeConfig {
   mode: ThemeMode;

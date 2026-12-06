@@ -17,7 +17,7 @@ import {
   Upload,
   UserPlus,
 } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
@@ -214,11 +214,11 @@ function RegisterContent() {
         return;
       }
 
-      window.dispatchEvent(new Event("skillora-auth-changed"));
+      window.dispatchEvent(new Event("grindit-up-auth-changed"));
       toast({
         type: "success",
         title: "Account Created!",
-        description: "Welcome to Skillora. Opening your student portal...",
+        description: "Welcome to Grindit Up. Opening your student portal...",
       });
       router.replace(data.redirectTo || "/student");
     } catch (err) {
@@ -233,11 +233,11 @@ function RegisterContent() {
   };
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 skillora-gradient">
+    <div className="min-h-screen flex items-center justify-center p-4 grindit-gradient">
       <div className="w-full max-w-xl space-y-5 my-8">
         <div className="text-center">
           <Link href="/">
-            <SkilloraLogo inverted showTagline size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted showTagline size="lg" className="mx-auto" />
           </Link>
         </div>
 
@@ -264,9 +264,9 @@ function RegisterContent() {
           ) : (
             <>
               <div>
-                <Badge variant="cyan">Create Skillora Account</Badge>
+                <Badge variant="cyan">Create Grindit Up Account</Badge>
                 <h1 className="text-2xl font-extrabold mt-2">
-                  Join Skillora Today
+                  Join Grindit Up Today
                 </h1>
                 <p className="text-xs text-slate-500 mt-1">
                   Select your role and create your account with your own personal password.
@@ -720,7 +720,7 @@ function RegisterContent() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen skillora-gradient" />}>
+    <Suspense fallback={<div className="min-h-screen grindit-gradient" />}>
       <RegisterContent />
     </Suspense>
   );

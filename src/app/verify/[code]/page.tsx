@@ -58,7 +58,7 @@ export default async function VerifyCertificatePage({
                 Certificate Not Found
               </h1>
               <p className="text-sm text-slate-600 dark:text-slate-400">
-                No verified Skillora certificate matches{" "}
+                No verified Grindit Up certificate matches{" "}
                 <code className="font-mono font-bold">{normalized}</code>.
               </p>
               <Link href="/verify">
@@ -94,7 +94,7 @@ export default async function VerifyCertificatePage({
                         : "PENDING APPROVAL"}
                     </Badge>
                     <h1 className="text-2xl font-extrabold mt-1">
-                      Authentic Skillora Credential
+                      Authentic Grindit Up Credential
                     </h1>
                   </div>
                 </div>
@@ -108,7 +108,7 @@ export default async function VerifyCertificatePage({
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
                   <dt className="text-xs text-slate-500">Issuing Organization</dt>
-                  <dd className="font-bold mt-1">Skillora EdTech Pvt. Ltd.</dd>
+                  <dd className="font-bold mt-1">Grindit Up EdTech Pvt. Ltd.</dd>
                 </div>
                 <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-4">
                   <dt className="text-xs text-slate-500">Student Name</dt>

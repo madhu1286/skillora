@@ -1,7 +1,7 @@
 import React from "react";
 import Link from "next/link";
 import { Mail, MapPin, Phone, ShieldCheck } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 
 export function Footer() {
   return (
@@ -9,7 +9,7 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 gap-10 md:grid-cols-2 lg:grid-cols-4">
           <div className="space-y-4">
-            <SkilloraLogo inverted showTagline size="md" />
+            <GrinditUpLogo inverted showTagline size="md" />
             <p className="text-sm text-slate-400 leading-relaxed">
               Empowering students with industry-relevant skills, practical internships,
               expert mentorship, and QR-verified digital certifications.
@@ -47,7 +47,7 @@ export function Footer() {
               Programs
             </h4>
             <ul className="space-y-2.5 text-sm">
-              <li><Link href="/about" className="hover:text-cyan-400">About Skillora</Link></li>
+              <li><Link href="/about" className="hover:text-cyan-400">About Grindit Up</Link></li>
               <li><Link href="/courses" className="hover:text-cyan-400">All Courses</Link></li>
               <li><Link href="/internships" className="hover:text-cyan-400">Internships</Link></li>
               <li><Link href="/workshops" className="hover:text-cyan-400">Live Workshops</Link></li>
@@ -74,7 +74,7 @@ export function Footer() {
 
           <div>
             <h4 className="text-sm font-semibold text-white uppercase tracking-wider mb-4">
-              Contact Skillora
+              Contact Grindit Up
             </h4>
             <ul className="space-y-3 text-sm text-slate-400">
               <li className="flex items-start gap-2.5">
@@ -83,7 +83,7 @@ export function Footer() {
               </li>
               <li className="flex items-center gap-2.5">
                 <Mail className="h-4 w-4 text-cyan-400 shrink-0" />
-                <span>admissions@skillora.edu</span>
+                <span>admissions@grinditup.edu</span>
               </li>
               <li className="flex items-center gap-2.5">
                 <Phone className="h-4 w-4 text-cyan-400 shrink-0" />
@@ -94,7 +94,7 @@ export function Footer() {
         </div>
 
         <div className="mt-12 border-t border-slate-800 pt-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
-          <p>© {new Date().getFullYear()} Skillora EdTech Pvt. Ltd. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} Grindit Up EdTech Pvt. Ltd. All rights reserved.</p>
           <p>Learn Skills. Build Careers. Shape Your Future.</p>
         </div>
       </div>

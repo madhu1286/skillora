@@ -59,7 +59,7 @@ export async function POST(req: NextRequest) {
         subject: `New Student Assigned: ${enr.student_name} (${enr.course_title})`,
         templateName: "mentor_assignment",
         html: `
-          <h2>New Mentee Assigned on Skillora</h2>
+          <h2>New Mentee Assigned on Grindit Up</h2>
           <p>Hi ${mentor.display_name},</p>
           <p><strong>${enr.student_name}</strong> (${enr.student_email}) has been assigned to you for <strong>${enr.course_title}</strong>.</p>
           <p>Visit your Faculty Portal to review their progress and upcoming assignments.</p>

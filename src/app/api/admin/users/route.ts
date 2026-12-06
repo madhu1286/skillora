@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
       );
       await query(
         `INSERT INTO student_portfolios (user_id, slug, headline) VALUES ($1, $2, $3)`,
-        [uid, `${slugify(parsed.data.fullName)}-${uid.slice(0, 6)}`, `${parsed.data.fullName} — Skillora`]
+        [uid, `${slugify(parsed.data.fullName)}-${uid.slice(0, 6)}`, `${parsed.data.fullName} — Grindit Up`]
       );
     } else if (parsed.data.role === "faculty") {
       await query(
@@ -180,9 +180,9 @@ export async function PATCH(req: NextRequest) {
       });
       await sendEmail({
         to: prev.email,
-        subject: `Skillora ${prev.role.toUpperCase()} Account Approved`,
+        subject: `Grindit Up ${prev.role.toUpperCase()} Account Approved`,
         templateName: "account_verified",
-        html: `<h2>Congratulations, ${prev.full_name}!</h2><p>Your Skillora <strong>${prev.role}</strong> account has been verified and approved by an Administrator. You can now sign in with your registered password.</p>`,
+        html: `<h2>Congratulations, ${prev.full_name}!</h2><p>Your Grindit Up <strong>${prev.role}</strong> account has been verified and approved by an Administrator. You can now sign in with your registered password.</p>`,
       });
     }
 

@@ -30,10 +30,10 @@ export default function VerifyLookupPage() {
           <div>
             <Badge variant="cyan">Server-Side Registry Check</Badge>
             <h1 className="text-3xl font-extrabold mt-2">
-              Verify Skillora Certificate
+              Verify Grindit Up Certificate
             </h1>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
-              Enter a Skillora Certificate ID (for example{" "}
+              Enter a Grindit Up Certificate ID (for example{" "}
               <code className="font-mono font-bold">SKL-2026-00001</code>) or scan the
               QR code on any PDF certificate.
             </p>

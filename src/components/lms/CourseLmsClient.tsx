@@ -737,7 +737,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                               Consent-Based Camera Identity Verification
                             </p>
                             <p className="text-slate-600 dark:text-slate-300">
-                              <strong>Privacy & Data Retention:</strong> Skillora never secretly records students or stores continuous video. Only one initial verification image (if Camera Mode is chosen) and focus interruption timestamps are stored for optional Admin review. Camera verification is never used as automatic proof of cheating.
+                              <strong>Privacy & Data Retention:</strong> Grindit Up never secretly records students or stores continuous video. Only one initial verification image (if Camera Mode is chosen) and focus interruption timestamps are stored for optional Admin review. Camera verification is never used as automatic proof of cheating.
                             </p>
                             <div className="flex flex-wrap gap-3">
                               <label className="flex items-center gap-1.5 font-semibold">

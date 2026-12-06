@@ -90,7 +90,7 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // 2. Initialize from Skillora ?token=... link
+    // 2. Initialize from Grindit Up ?token=... link
     if (action === "init_from_token") {
       const { resetToken } = body;
       const user = await queryOne<{

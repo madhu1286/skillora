@@ -75,7 +75,7 @@ body::before {
   transition: opacity 0.25s ease;
 }
 
-.skillora-gradient {
+.grindit-gradient {
   background: linear-gradient(
     135deg,
     var(--gradient-from) 0%,
@@ -84,7 +84,7 @@ body::before {
   );
 }
 
-.skillora-text-gradient {
+.grindit-text-gradient {
   background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
   -webkit-background-clip: text;
   background-clip: text;

@@ -54,7 +54,7 @@ export async function POST(req: NextRequest) {
       );
       await sendEmail({
         to: user.email,
-        subject: "Skillora Payment Failed — Action Required",
+        subject: "Grindit Up Payment Failed — Action Required",
         templateName: "payment_failed",
         html: `<p>Hi ${user.full_name}, your payment for order <strong>${parsed.data.orderId}</strong> could not be completed. No course access was activated.</p>`,
       });

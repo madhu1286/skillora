@@ -314,7 +314,7 @@ export function StaffPortalClient({ user }: { user: SessionUser }) {
                   onChange={(e) => setMatForm({ ...matForm, title: e.target.value })}
                 />
                 <Input
-                  placeholder="PDF URL (optional — auto-generates Skillora PDF if blank)"
+                  placeholder="PDF URL (optional — auto-generates Grindit Up PDF if blank)"
                   value={matForm.fileUrl}
                   onChange={(e) => setMatForm({ ...matForm, fileUrl: e.target.value })}
                 />

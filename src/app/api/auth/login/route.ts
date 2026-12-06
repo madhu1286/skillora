@@ -69,7 +69,7 @@ export async function POST(req: NextRequest) {
 
     if (user.status === "suspended") {
       return NextResponse.json(
-        { error: "Your account has been suspended. Contact Skillora Admin." },
+        { error: "Your account has been suspended. Contact Grindit Up Admin." },
         { status: 403 }
       );
     }

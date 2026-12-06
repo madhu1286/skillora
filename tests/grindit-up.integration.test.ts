@@ -4,9 +4,9 @@ import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } fr
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
 import { checkCourseCertificateEligibility, renderCertificatePdfBuffer } from "@/lib/certificates/generator";
 
-describe("Skillora Core Platform Integration Tests", () => {
+describe("Grindit Up Core Platform Integration Tests", () => {
   beforeAll(async () => {
-    process.env.SKILLORA_TEST_DB = "memory";
+    process.env.GRINDIT_UP_TEST_DB = "memory";
     await resetDatabaseForTests();
   });
 
@@ -40,11 +40,11 @@ describe("Skillora Core Platform Integration Tests", () => {
     const token = await signSessionToken({
       userId: "00000000-0000-0000-0000-000000000001",
       role: "admin",
-      email: "admin@skillora.edu",
+      email: "admin@grinditup.edu",
     });
     const decoded = await verifySessionToken(token);
     expect(decoded?.role).toBe("admin");
-    expect(decoded?.email).toBe("admin@skillora.edu");
+    expect(decoded?.email).toBe("admin@grinditup.edu");
   });
 
   it("enforces HMAC-SHA256 Razorpay payment signature verification", () => {
@@ -92,7 +92,7 @@ describe("Skillora Core Platform Integration Tests", () => {
   });
 
   it("blocks certificate eligibility when course requirements are incomplete", async () => {
-    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE email = 'student@skillora.edu'`);
+    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE email = 'student@grinditup.edu'`);
     const fsCourse = await queryOne<{ id: string }>(`SELECT id FROM courses WHERE slug = 'full-stack-web-development'`);
     const elig = await checkCourseCertificateEligibility(student!.id, fsCourse!.id);
     expect(elig.eligible).toBe(false);

@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   X,
 } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/types";
@@ -77,10 +77,10 @@ export function PublicNavbar() {
       cachedNavUser = undefined;
       loadSession(true);
     };
-    window.addEventListener("skillora-auth-changed", onAuthChanged);
+    window.addEventListener("grindit-up-auth-changed", onAuthChanged);
     return () => {
       active = false;
-      window.removeEventListener("skillora-auth-changed", onAuthChanged);
+      window.removeEventListener("grindit-up-auth-changed", onAuthChanged);
     };
   }, []);
 
@@ -100,7 +100,7 @@ export function PublicNavbar() {
     cachedNavUser = null;
     setUser(null);
     await fetch("/api/auth/logout", { method: "POST" });
-    window.dispatchEvent(new Event("skillora-auth-changed"));
+    window.dispatchEvent(new Event("grindit-up-auth-changed"));
   };
 
   const portalHref = user ? `/${user.role}` : "/login";
@@ -115,7 +115,7 @@ export function PublicNavbar() {
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--card)]/85 backdrop-blur-lg">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" className="shrink-0">
-          <SkilloraLogo size="sm" />
+          <GrinditUpLogo size="sm" />
         </Link>
 
         <nav className="hidden xl:flex items-center gap-1">

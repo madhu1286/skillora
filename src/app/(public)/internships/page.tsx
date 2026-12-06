@@ -14,7 +14,7 @@ export default async function InternshipsPublicPage() {
     <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 space-y-10">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="max-w-2xl space-y-3">
-          <Badge variant="purple">Skillora Career Internships</Badge>
+          <Badge variant="purple">Grindit Up Career Internships</Badge>
           <h1 className="text-4xl font-extrabold tracking-tight">
             Real-World Internships & Guided Sprints
           </h1>

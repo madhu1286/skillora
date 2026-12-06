@@ -18,14 +18,14 @@ export async function seedDatabaseIfEmpty(driver: SeedDriver): Promise<void> {
   }
 
   // In automated integration tests, populate the full demo dataset
-  if (process.env.SKILLORA_TEST_DB === "memory") {
+  if (process.env.GRINDIT_UP_TEST_DB === "memory") {
     await seedFullDemoDataset(driver);
     return;
   }
 
   // Clean production baseline: 2 Admins (jai & pavan), categories, and Homepage CMS.
   // All metrics (students, faculty, staff, courses, internships, workshops, revenue) start at 0.
-  const demoPassHash = await bcrypt.hash("Skillora@2026", 10);
+  const demoPassHash = await bcrypt.hash("GrinditUp@2026", 10);
   const adminRes = await driver.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
      VALUES ('jaideepsaivamsimadhumohan@gmail.com', $1, 'jai', 'admin', 'active', TRUE, '+91 98765 00001', 'https://api.dicebear.com/9.x/initials/svg?seed=jai&backgroundColor=1e1b4b')
@@ -57,19 +57,19 @@ async function seedHomepageCms(driver: SeedDriver, adminId: string): Promise<voi
     {
       key: "brand",
       content: {
-        name: "SKILLORA",
+        name: "GRINDIT UP",
         tagline: "Learn Skills. Build Careers. Shape Your Future.",
-        heroHeadline: "Unlock Your Potential with Skillora",
+        heroHeadline: "Unlock Your Potential with Grindit Up",
         heroDescription:
           "Learn industry-ready skills, gain real-world experience through internships, connect with expert mentors and build your future.",
-        announcementBanner: "Welcome to Skillora — Admissions & Mentorship Programs Open",
+        announcementBanner: "Welcome to Grindit Up — Admissions & Mentorship Programs Open",
       },
     },
     {
       key: "about",
       content: {
         summary:
-          "Skillora is an integrated EdTech, internship, and mentorship ecosystem uniting students, industry mentors, instructors, and partner colleges in one accountable learning platform.",
+          "Grindit Up is an integrated EdTech, internship, and mentorship ecosystem uniting students, industry mentors, instructors, and partner colleges in one accountable learning platform.",
         mission:
           "To empower students with industry-relevant skills, practical knowledge, internships, workshops, professional mentorship and verified digital certifications.",
         vision:
@@ -90,7 +90,7 @@ async function seedHomepageCms(driver: SeedDriver, adminId: string): Promise<voi
     {
       key: "leadership",
       content: [
-        { id: "leader-1", roleTitle: "Founder", name: "jai", bio: "Founder & Platform Architect leading Skillora's engineering and vision.", imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=jai&backgroundColor=1e1b4b" },
+        { id: "leader-1", roleTitle: "Founder", name: "jai", bio: "Founder & Platform Architect leading Grindit Up's engineering and vision.", imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=jai&backgroundColor=1e1b4b" },
         { id: "leader-2", roleTitle: "Co-Founder", name: "pavan", bio: "Co-Founder overseeing academic partnerships, operations, and mentorship quality.", imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=pavan&backgroundColor=4c1d95" },
         { id: "leader-3", roleTitle: "CEO", name: "Chief Executive Officer", bio: "Configurable via Admin Homepage CMS.", imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=CEO&backgroundColor=0f172a" },
         { id: "leader-4", roleTitle: "Technical Head", name: "Technical Lead", bio: "Configurable via Admin Homepage CMS.", imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=Tech+Head&backgroundColor=0e7490" },
@@ -120,7 +120,7 @@ async function seedHomepageCms(driver: SeedDriver, adminId: string): Promise<voi
 
 export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
 
-  const demoPassHash = await bcrypt.hash("Skillora@2026", 10);
+  const demoPassHash = await bcrypt.hash("GrinditUp@2026", 10);
 
   // 1. Seed Users (2 Admins: jai & pavan, Staff, Faculty/Mentors, Students)
   const adminRes = await driver.query<{ id: string }>(
@@ -139,7 +139,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
 
   const staffWebRes = await driver.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
-     VALUES ('staff.web@skillora.edu', $1, 'Vikram Nair', 'staff', 'active', TRUE, '+91 98765 00002', 'https://api.dicebear.com/9.x/initials/svg?seed=Vikram+Nair&backgroundColor=4c1d95')
+     VALUES ('staff.web@grinditup.edu', $1, 'Vikram Nair', 'staff', 'active', TRUE, '+91 98765 00002', 'https://api.dicebear.com/9.x/initials/svg?seed=Vikram+Nair&backgroundColor=4c1d95')
      RETURNING id`,
     [demoPassHash]
   );
@@ -147,7 +147,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
 
   const staffAiRes = await driver.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
-     VALUES ('staff.ai@skillora.edu', $1, 'Dr. Priya Krishnan', 'staff', 'active', TRUE, '+91 98765 00003', 'https://api.dicebear.com/9.x/initials/svg?seed=Priya+Krishnan&backgroundColor=0f766e')
+     VALUES ('staff.ai@grinditup.edu', $1, 'Dr. Priya Krishnan', 'staff', 'active', TRUE, '+91 98765 00003', 'https://api.dicebear.com/9.x/initials/svg?seed=Priya+Krishnan&backgroundColor=0f766e')
      RETURNING id`,
     [demoPassHash]
   );
@@ -164,7 +164,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   // Faculty / Mentors
   const mentorUsers = [
     {
-      email: "mentor.rohan@skillora.edu",
+      email: "mentor.rohan@grinditup.edu",
       name: "Rohan Deshmukh",
       qual: "M.S. Software Engineering, BITS Pilani",
       exp: 9,
@@ -174,7 +174,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
       seed: "Rohan+Deshmukh",
     },
     {
-      email: "mentor.sneha@skillora.edu",
+      email: "mentor.sneha@grinditup.edu",
       name: "Sneha Kulkarni",
       qual: "B.Tech CSE, NIT Surathkal",
       exp: 7,
@@ -184,7 +184,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
       seed: "Sneha+Kulkarni",
     },
     {
-      email: "mentor.kabir@skillora.edu",
+      email: "mentor.kabir@grinditup.edu",
       name: "Kabir Verma",
       qual: "M.Tech Data Science, IIIT Hyderabad",
       exp: 8,
@@ -248,7 +248,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   // Students
   const student1Res = await driver.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
-     VALUES ('student@skillora.edu', $1, 'Aarav Sharma', 'student', 'active', TRUE, '+91 98765 22201', 'https://api.dicebear.com/9.x/initials/svg?seed=Aarav+Sharma&backgroundColor=0891b2')
+     VALUES ('student@grinditup.edu', $1, 'Aarav Sharma', 'student', 'active', TRUE, '+91 98765 22201', 'https://api.dicebear.com/9.x/initials/svg?seed=Aarav+Sharma&backgroundColor=0891b2')
      RETURNING id`,
     [demoPassHash]
   );
@@ -256,7 +256,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
 
   const student2Res = await driver.query<{ id: string }>(
     `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
-     VALUES ('ananya@skillora.edu', $1, 'Ananya Iyer', 'student', 'active', TRUE, '+91 98765 22202', 'https://api.dicebear.com/9.x/initials/svg?seed=Ananya+Iyer&backgroundColor=7c3aed')
+     VALUES ('ananya@grinditup.edu', $1, 'Ananya Iyer', 'student', 'active', TRUE, '+91 98765 22202', 'https://api.dicebear.com/9.x/initials/svg?seed=Ananya+Iyer&backgroundColor=7c3aed')
      RETURNING id`,
     [demoPassHash]
   );
@@ -273,8 +273,8 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   await driver.query(
     `INSERT INTO student_portfolios (user_id, slug, headline, summary, skills, projects, achievements, is_public)
      VALUES
-       ($1, 'aarav-sharma', 'Full Stack Developer & Skillora Scholar', 'Engineering student focused on TypeScript, Next.js, PostgreSQL, and scalable systems.', '["HTML5","CSS3","JavaScript","React","Next.js","PostgreSQL"]'::jsonb, '[{"title":"Campus Event Hub","description":"Full-stack campus event & registration portal with QR check-in.","tech":["Next.js","PostgreSQL","Tailwind"]}]'::jsonb, '["Completed HTML5 & Semantic Web Foundations with 94% score","Top 5% in Skillora Spring Hackathon"]'::jsonb, TRUE),
-       ($2, 'ananya-iyer', 'Frontend & Design Systems Engineer', 'Crafting high-performance responsive web applications.', '["HTML5","CSS3","Tailwind","TypeScript","React"]'::jsonb, '[]'::jsonb, '["Skillora Early Achiever Badge"]'::jsonb, TRUE)`,
+       ($1, 'aarav-sharma', 'Full Stack Developer & Grindit Up Scholar', 'Engineering student focused on TypeScript, Next.js, PostgreSQL, and scalable systems.', '["HTML5","CSS3","JavaScript","React","Next.js","PostgreSQL"]'::jsonb, '[{"title":"Campus Event Hub","description":"Full-stack campus event & registration portal with QR check-in.","tech":["Next.js","PostgreSQL","Tailwind"]}]'::jsonb, '["Completed HTML5 & Semantic Web Foundations with 94% score","Top 5% in Grindit Up Spring Hackathon"]'::jsonb, TRUE),
+       ($2, 'ananya-iyer', 'Frontend & Design Systems Engineer', 'Crafting high-performance responsive web applications.', '["HTML5","CSS3","Tailwind","TypeScript","React"]'::jsonb, '[]'::jsonb, '["Grindit Up Early Achiever Badge"]'::jsonb, TRUE)`,
     [student1Id, student2Id]
   );
 
@@ -672,7 +672,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
           `${m.title}: Core Concepts & Architecture`,
           m.videoUrl,
           `${m.intro}\n\nKey Takeaways:\n- ${m.objectives.join("\n- ")}`,
-          `// Practical Example for ${m.title}\nexport function moduleCheck() {\n  return "Skillora ${m.title} lab verified";\n}`,
+          `// Practical Example for ${m.title}\nexport function moduleCheck() {\n  return "Grindit Up ${m.title} lab verified";\n}`,
         ]
       )
     ).rows[0].id;
@@ -1017,9 +1017,9 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
     await driver.query<{ id: string }>(
       `INSERT INTO workshops (title, slug, description, speaker_name, speaker_role, speaker_bio, workshop_date, duration_minutes, mode, meeting_link, seat_limit, fee_amount, certificate_enabled, status, created_by)
        VALUES
-         ('System Design & Scalable APIs Live Masterclass', 'system-design-scalable-apis', 'Learn rate limiting, caching, database indexing, and production architecture patterns.', 'Vikram Nair', 'Principal Full Stack Instructor', '11+ years architecting high-throughput web systems.', NOW() + INTERVAL '5 days', 120, 'online', 'https://meet.skillora.edu/ws-system-design', 150, 0, TRUE, 'upcoming', $1),
-         ('Building Production AI Agents & RAG Pipelines', 'building-production-ai-agents', 'Hands-on workshop designing grounded tool-calling agents and evaluation suites.', 'Dr. Priya Krishnan', 'Lead AI Instructor', 'Ph.D. ML, IISc Bengaluru.', NOW() + INTERVAL '12 days', 150, 'hybrid', 'https://meet.skillora.edu/ws-ai-agents', 100, 299, TRUE, 'upcoming', $2),
-         ('Cracking Technical Interviews & Portfolio Reviews', 'cracking-technical-interviews', 'Live portfolio teardowns, resume clinics, and mock DSA/system design guidance.', 'Rohan Deshmukh', 'Senior Engineering Mentor', 'Mentored 500+ engineering graduates into product teams.', NOW() + INTERVAL '18 days', 90, 'online', 'https://meet.skillora.edu/ws-interviews', 200, 0, TRUE, 'upcoming', $1)
+         ('System Design & Scalable APIs Live Masterclass', 'system-design-scalable-apis', 'Learn rate limiting, caching, database indexing, and production architecture patterns.', 'Vikram Nair', 'Principal Full Stack Instructor', '11+ years architecting high-throughput web systems.', NOW() + INTERVAL '5 days', 120, 'online', 'https://meet.grinditup.edu/ws-system-design', 150, 0, TRUE, 'upcoming', $1),
+         ('Building Production AI Agents & RAG Pipelines', 'building-production-ai-agents', 'Hands-on workshop designing grounded tool-calling agents and evaluation suites.', 'Dr. Priya Krishnan', 'Lead AI Instructor', 'Ph.D. ML, IISc Bengaluru.', NOW() + INTERVAL '12 days', 150, 'hybrid', 'https://meet.grinditup.edu/ws-ai-agents', 100, 299, TRUE, 'upcoming', $2),
+         ('Cracking Technical Interviews & Portfolio Reviews', 'cracking-technical-interviews', 'Live portfolio teardowns, resume clinics, and mock DSA/system design guidance.', 'Rohan Deshmukh', 'Senior Engineering Mentor', 'Mentored 500+ engineering graduates into product teams.', NOW() + INTERVAL '18 days', 90, 'online', 'https://meet.grinditup.edu/ws-interviews', 200, 0, TRUE, 'upcoming', $1)
        RETURNING id`,
       [staffWebId, staffAiId]
     )
@@ -1060,9 +1060,9 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   await driver.query(
     `INSERT INTO career_opportunities (title, company_name, location, job_type, salary_range, skills_required, apply_url, description)
      VALUES
-       ('Associate Full Stack Engineer', 'NexaCloud Systems', 'Bengaluru (Hybrid)', 'full_time', '8 - 12 LPA', '["React","Next.js","TypeScript","PostgreSQL"]'::jsonb, 'https://careers.skillora.edu/nexacloud-fs', 'Join a fast-growing cloud SaaS engineering team building developer dashboards.'),
-       ('Junior Data & ML Engineer', 'QuantPulse Labs', 'Hyderabad / Remote', 'full_time', '7 - 10 LPA', '["Python","Pandas","Scikit-Learn","SQL"]'::jsonb, 'https://careers.skillora.edu/quantpulse-ml', 'Work on predictive analytics pipelines and customer intelligence models.'),
-       ('Backend Java Microservices Intern', 'FinGrid Technologies', 'Pune', 'internship', '25,000 / month', '["Java","Spring Boot","PostgreSQL"]'::jsonb, 'https://careers.skillora.edu/fingrid-java', '6-month conversion-eligible internship on core banking APIs.')`,
+       ('Associate Full Stack Engineer', 'NexaCloud Systems', 'Bengaluru (Hybrid)', 'full_time', '8 - 12 LPA', '["React","Next.js","TypeScript","PostgreSQL"]'::jsonb, 'https://careers.grinditup.edu/nexacloud-fs', 'Join a fast-growing cloud SaaS engineering team building developer dashboards.'),
+       ('Junior Data & ML Engineer', 'QuantPulse Labs', 'Hyderabad / Remote', 'full_time', '7 - 10 LPA', '["Python","Pandas","Scikit-Learn","SQL"]'::jsonb, 'https://careers.grinditup.edu/quantpulse-ml', 'Work on predictive analytics pipelines and customer intelligence models.'),
+       ('Backend Java Microservices Intern', 'FinGrid Technologies', 'Pune', 'internship', '25,000 / month', '["Java","Spring Boot","PostgreSQL"]'::jsonb, 'https://careers.grinditup.edu/fingrid-java', '6-month conversion-eligible internship on core banking APIs.')`,
     []
   );
 
@@ -1083,7 +1083,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
 
   await driver.query(
     `INSERT INTO mentor_meetings (mentor_id, student_id, course_id, scheduled_at, duration_minutes, topic, meeting_link, status)
-     VALUES ($1, $2, $3, NOW() + INTERVAL '2 days', 30, 'Portfolio & Module 3 JavaScript Code Review', 'https://meet.skillora.edu/mentor-rohan-aarav', 'confirmed')`,
+     VALUES ($1, $2, $3, NOW() + INTERVAL '2 days', 30, 'Portfolio & Module 3 JavaScript Code Review', 'https://meet.grinditup.edu/mentor-rohan-aarav', 'confirmed')`,
     [mentorIds[0], student1Id, cFullStack]
   );
 
@@ -1096,7 +1096,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   await driver.query(
     `INSERT INTO notifications (user_id, title, message, type, link_url)
      VALUES
-       ($1, 'Welcome to Skillora!', 'Your Full Stack Web Development course and mentor Rohan Deshmukh are active.', 'success', '/student'),
+       ($1, 'Welcome to Grindit Up!', 'Your Full Stack Web Development course and mentor Rohan Deshmukh are active.', 'success', '/student'),
        ($2, 'New Student Assigned', 'Aarav Sharma has been assigned to you for Full Stack Web Development.', 'info', '/faculty')`,
     [student1Id, facultyUserIds[0]]
   );
@@ -1115,9 +1115,9 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
     {
       key: "brand",
       content: {
-        name: "SKILLORA",
+        name: "GRINDIT UP",
         tagline: "Learn Skills. Build Careers. Shape Your Future.",
-        heroHeadline: "Unlock Your Potential with Skillora",
+        heroHeadline: "Unlock Your Potential with Grindit Up",
         heroDescription:
           "Learn industry-ready skills, gain real-world experience through internships, connect with expert mentors and build your future.",
         announcementBanner: "Summer 2026 Cohort & Internship Registrations Now Open — Verified QR Certificates Included",
@@ -1127,7 +1127,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
       key: "about",
       content: {
         summary:
-          "Skillora is an integrated EdTech, internship, and mentorship ecosystem uniting students, industry mentors, instructors, and partner colleges in one accountable learning platform.",
+          "Grindit Up is an integrated EdTech, internship, and mentorship ecosystem uniting students, industry mentors, instructors, and partner colleges in one accountable learning platform.",
         mission:
           "To empower students with industry-relevant skills, practical knowledge, internships, workshops, professional mentorship and verified digital certifications.",
         vision:
@@ -1166,7 +1166,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
           id: "leader-3",
           roleTitle: "CEO",
           name: "Siddharth Menon",
-          bio: "Scaling Skillora's platform operations, enterprise hiring networks, and verifiable credential standards globally.",
+          bio: "Scaling Grindit Up's platform operations, enterprise hiring networks, and verifiable credential standards globally.",
           imageUrl: "https://api.dicebear.com/9.x/initials/svg?seed=Siddharth+Menon&backgroundColor=0f172a",
         },
         {
@@ -1235,7 +1235,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
           title: "Annual Convocation & Certificate Honors",
           category: "Achievements",
           imageUrl: "https://images.unsplash.com/photo-1523580494863-6f3031224c94?auto=format&fit=crop&w=800&q=80",
-          caption: "Celebrating graduates earning verified Skillora honors.",
+          caption: "Celebrating graduates earning verified Grindit Up honors.",
         },
       ],
     },
@@ -1258,7 +1258,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
           role: "Frontend Intern, Anna University",
           course: "React & Next.js Frontend Mastery",
           quote:
-            "Unlike passive video courses, Skillora forced me to build real labs, pass evaluated exams, and defend my architecture with a mentor.",
+            "Unlike passive video courses, Grindit Up forced me to build real labs, pass evaluated exams, and defend my architecture with a mentor.",
           avatarUrl: "https://api.dicebear.com/9.x/initials/svg?seed=Ananya+Iyer&backgroundColor=7c3aed",
           rating: 5,
         },

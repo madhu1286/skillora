@@ -16,7 +16,7 @@ import {
   UserCheck,
   UserPlus,
 } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -115,7 +115,7 @@ function LoginContent() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Sign in failed");
 
-      window.dispatchEvent(new Event("skillora-auth-changed"));
+      window.dispatchEvent(new Event("grindit-up-auth-changed"));
       toast({
         type: "success",
         title: `Welcome back, ${data.user.full_name}`,
@@ -137,18 +137,18 @@ function LoginContent() {
   const activePortal = PORTAL_TABS.find((t) => t.id === portalTab)!;
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 skillora-gradient">
+    <div className="min-h-screen flex items-center justify-center p-4 grindit-gradient">
       <div className="w-full max-w-lg space-y-5 my-8">
         <div className="text-center">
           <Link href="/">
-            <SkilloraLogo inverted showTagline size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted showTagline size="lg" className="mx-auto" />
           </Link>
         </div>
 
         <Card className="p-6 sm:p-8 space-y-5 shadow-2xl">
           <div>
             <Badge variant="purple">Role-Based Portals</Badge>
-            <h1 className="text-2xl font-extrabold mt-2">Sign in to Skillora</h1>
+            <h1 className="text-2xl font-extrabold mt-2">Sign in to Grindit Up</h1>
             <p className="text-xs text-slate-500 mt-1">
               Choose your portal below and sign in with your own registered email and password.
             </p>
@@ -266,7 +266,7 @@ function LoginContent() {
           {portalTab !== "admin" && (
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">
               <p className="text-xs text-slate-500">
-                New to Skillora? Create your own account with your own password.
+                New to Grindit Up? Create your own account with your own password.
               </p>
               <Link
                 href={
@@ -295,7 +295,7 @@ function LoginContent() {
 
 export default function LoginPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen skillora-gradient" />}>
+    <Suspense fallback={<div className="min-h-screen grindit-gradient" />}>
       <LoginContent />
     </Suspense>
   );

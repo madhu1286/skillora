@@ -145,14 +145,14 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Also log/send Skillora reset link pointing to /reset-password
+    // Also log/send Grindit Up reset link pointing to /reset-password
     await sendEmail({
       to: user.email,
-      subject: "Skillora Password Reset Link",
+      subject: "Grindit Up Password Reset Link",
       templateName: "password_reset_link",
       html: `
-        <h2>Reset Your Skillora Password</h2>
-        <p>Hi ${user.full_name}, click below to open the Skillora Reset & 2-Step Verification page:</p>
+        <h2>Reset Your Grindit Up Password</h2>
+        <p>Hi ${user.full_name}, click below to open the Grindit Up Reset & 2-Step Verification page:</p>
         <p><a href="${resetPageUrl}">${resetPageUrl}</a></p>
       `,
       payload: { resetPageUrl, supabaseEmailSent },

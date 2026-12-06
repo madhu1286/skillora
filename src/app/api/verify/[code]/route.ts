@@ -36,7 +36,7 @@ export async function GET(
       [normalized, ip]
     );
     return NextResponse.json(
-      { valid: false, status: "invalid", message: "Certificate ID not found in Skillora registry." },
+      { valid: false, status: "invalid", message: "Certificate ID not found in Grindit Up registry." },
       { status: 404 }
     );
   }
@@ -58,7 +58,7 @@ export async function GET(
       duration: cert.duration_text,
       issueDate: cert.issue_date,
       completionDate: cert.completion_date,
-      organization: "Skillora EdTech Pvt. Ltd.",
+      organization: "Grindit Up EdTech Pvt. Ltd.",
       revokeReason: cert.status === "revoked" ? cert.revoke_reason : null,
     },
   });

@@ -4,7 +4,7 @@ import { ThemeProvider } from "@/components/ui/theme-provider";
 import { ToastProvider } from "@/components/ui/toast";
 
 export const metadata: Metadata = {
-  title: "SKILLORA | Learn Skills. Build Careers. Shape Your Future.",
+  title: "GRINDIT UP | Learn Skills. Build Careers. Shape Your Future.",
   description:
     "Professional EdTech, Internship, Mentorship, and QR-Verified Certification Platform.",
 };

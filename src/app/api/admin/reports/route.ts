@@ -39,7 +39,7 @@ export async function GET(req: NextRequest) {
           doc.on("end", () => resolve(Buffer.concat(chunks)));
           doc.on("error", reject);
 
-          doc.fillColor("#1e1b4b").font("Helvetica-Bold").fontSize(20).text("SKILLORA ANALYTICS & PAYMENT REPORT");
+          doc.fillColor("#1e1b4b").font("Helvetica-Bold").fontSize(20).text("GRINDIT UP ANALYTICS & PAYMENT REPORT");
           doc.font("Helvetica").fontSize(10).fillColor("#475569").text(`Generated: ${new Date().toISOString()}`);
           doc.moveDown(1);
 
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest) {
         return new NextResponse(new Uint8Array(pdfBuf), {
           headers: {
             "Content-Type": "application/pdf",
-            "Content-Disposition": `attachment; filename="skillora_payments_report.pdf"`,
+            "Content-Disposition": `attachment; filename="grindit-up_payments_report.pdf"`,
           },
         });
       }
@@ -88,7 +88,7 @@ export async function GET(req: NextRequest) {
       return new NextResponse(csv, {
         headers: {
           "Content-Type": "text/csv; charset=utf-8",
-          "Content-Disposition": `attachment; filename="skillora_payments_report.csv"`,
+          "Content-Disposition": `attachment; filename="grindit-up_payments_report.csv"`,
         },
       });
     }

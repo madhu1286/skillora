@@ -1,5 +1,5 @@
 -- ==============================================================================
--- SKILLORA PostgreSQL Schema (Migration 001: Core Tables, Relationships & Indexes)
+-- GRINDIT UP PostgreSQL Schema (Migration 001: Core Tables, Relationships & Indexes)
 -- Compatible with Supabase PostgreSQL & Local PGlite PostgreSQL
 -- ==============================================================================
 

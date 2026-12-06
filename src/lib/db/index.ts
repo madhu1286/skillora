@@ -13,8 +13,8 @@ interface DbDriver {
 }
 
 const globalForDb = globalThis as unknown as {
-  __skilloraDbDriver?: DbDriver;
-  __skilloraBootstrapPromise?: Promise<void>;
+  __grinditUpDbDriver?: DbDriver;
+  __grinditUpBootstrapPromise?: Promise<void>;
 };
 
 function createDriver(): DbDriver {
@@ -52,8 +52,8 @@ function createDriver(): DbDriver {
     );
   }
 
-  const useMemory = process.env.SKILLORA_TEST_DB === "memory";
-  const dataDir = path.join(process.cwd(), "data", "skillora-pg");
+  const useMemory = process.env.GRINDIT_UP_TEST_DB === "memory";
+  const dataDir = path.join(process.cwd(), "data", "grindit-up-pg");
   let clientPromise: Promise<import("@electric-sql/pglite").PGlite> | null = null;
 
   const getPglite = async () => {
@@ -83,15 +83,15 @@ function createDriver(): DbDriver {
 }
 
 function getDriver(): DbDriver {
-  if (!globalForDb.__skilloraDbDriver) {
-    globalForDb.__skilloraDbDriver = createDriver();
+  if (!globalForDb.__grinditUpDbDriver) {
+    globalForDb.__grinditUpDbDriver = createDriver();
   }
-  return globalForDb.__skilloraDbDriver;
+  return globalForDb.__grinditUpDbDriver;
 }
 
 export async function ensureDatabaseReady(): Promise<void> {
-  if (!globalForDb.__skilloraBootstrapPromise) {
-    globalForDb.__skilloraBootstrapPromise = (async () => {
+  if (!globalForDb.__grinditUpBootstrapPromise) {
+    globalForDb.__grinditUpBootstrapPromise = (async () => {
       const driver = getDriver();
 
       // In production / Supabase, skip re-reading & re-executing 001_init.sql on every cold start
@@ -117,11 +117,11 @@ export async function ensureDatabaseReady(): Promise<void> {
       const { seedDatabaseIfEmpty } = await import("./seed");
       await seedDatabaseIfEmpty(driver);
     })().catch((err) => {
-      globalForDb.__skilloraBootstrapPromise = undefined;
+      globalForDb.__grinditUpBootstrapPromise = undefined;
       throw err;
     });
   }
-  return globalForDb.__skilloraBootstrapPromise;
+  return globalForDb.__grinditUpBootstrapPromise;
 }
 
 export async function query<T = Record<string, unknown>>(
@@ -146,8 +146,8 @@ export async function execSql(sql: string): Promise<void> {
 }
 
 export async function resetDatabaseForTests(): Promise<void> {
-  globalForDb.__skilloraDbDriver = undefined;
-  globalForDb.__skilloraBootstrapPromise = undefined;
+  globalForDb.__grinditUpDbDriver = undefined;
+  globalForDb.__grinditUpBootstrapPromise = undefined;
   await ensureDatabaseReady();
 }
 

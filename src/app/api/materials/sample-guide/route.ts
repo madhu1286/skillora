@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import PDFDocument from "pdfkit";
 
 export async function GET(req: NextRequest) {
-  const topic = req.nextUrl.searchParams.get("topic") || "Skillora Study Guide";
+  const topic = req.nextUrl.searchParams.get("topic") || "Grindit Up Study Guide";
 
   const buffer = await new Promise<Buffer>((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 50 });
@@ -11,7 +11,7 @@ export async function GET(req: NextRequest) {
     doc.on("end", () => resolve(Buffer.concat(chunks)));
     doc.on("error", reject);
 
-    doc.fillColor("#1e1b4b").font("Helvetica-Bold").fontSize(22).text("SKILLORA STUDY GUIDE");
+    doc.fillColor("#1e1b4b").font("Helvetica-Bold").fontSize(22).text("GRINDIT UP STUDY GUIDE");
     doc.moveDown(0.3);
     doc.fillColor("#6d28d9").font("Helvetica-Bold").fontSize(16).text(topic);
     doc.moveDown(1);
@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
       .font("Helvetica")
       .fontSize(12)
       .text(
-        `This official Skillora learning material summarizes the core concepts, hands-on architecture patterns, and evaluation checklist for ${topic}.`,
+        `This official Grindit Up learning material summarizes the core concepts, hands-on architecture patterns, and evaluation checklist for ${topic}.`,
         { lineGap: 5 }
       );
     doc.moveDown(1);

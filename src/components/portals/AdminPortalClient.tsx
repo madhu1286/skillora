@@ -401,7 +401,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     </Badge>
                   </div>
                   <p className="text-xs text-slate-500">
-                    Real-time PostgreSQL metrics auto-refreshing every 8s across all Skillora portals.
+                    Real-time PostgreSQL metrics auto-refreshing every 8s across all Grindit Up portals.
                   </p>
                 </div>
                 <div className="flex gap-2">
@@ -1668,7 +1668,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                       {
                         sectionKey: "brand",
                         content: {
-                          name: "SKILLORA",
+                          name: "GRINDIT UP",
                           tagline: "Learn Skills. Build Careers. Shape Your Future.",
                           ...heroForm,
                         },
@@ -1793,7 +1793,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                       Homepage Showcase & Gallery Images ({galleryForm.length})
                     </h3>
                     <p className="text-xs text-slate-500">
-                      Upload workshop, internship, event, or achievement images to showcase in the Skillora Homepage Gallery.
+                      Upload workshop, internship, event, or achievement images to showcase in the Grindit Up Homepage Gallery.
                     </p>
                   </div>
                   <Button

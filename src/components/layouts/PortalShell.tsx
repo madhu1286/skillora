@@ -18,7 +18,7 @@ import {
   UserCog,
   X,
 } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ImageUploader } from "@/components/ui/image-uploader";
@@ -176,7 +176,7 @@ export function PortalShell({
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
-    window.dispatchEvent(new Event("skillora-auth-changed"));
+    window.dispatchEvent(new Event("grindit-up-auth-changed"));
     router.replace("/login");
   };
 
@@ -196,7 +196,7 @@ export function PortalShell({
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
           {!collapsed && (
             <Link href="/">
-              <SkilloraLogo size="sm" />
+              <GrinditUpLogo size="sm" />
             </Link>
           )}
           <button
@@ -282,7 +282,7 @@ export function PortalShell({
           />
           <div className="relative z-10 w-72 bg-white dark:bg-slate-900 p-4 flex flex-col">
             <div className="flex items-center justify-between pb-4 border-b border-slate-200 dark:border-slate-800">
-              <SkilloraLogo size="sm" />
+              <GrinditUpLogo size="sm" />
               <button onClick={() => setMobileOpen(false)}>
                 <X className="h-5 w-5" />
               </button>

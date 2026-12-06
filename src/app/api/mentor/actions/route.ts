@@ -49,7 +49,7 @@ export async function POST(req: NextRequest) {
 
       await sendEmail({
         to: st.email,
-        subject: `Skillora Mentor Reminder: Complete Your Assignment`,
+        subject: `Grindit Up Mentor Reminder: Complete Your Assignment`,
         templateName: "mentor_assignment_reminder",
         html: `<p>Hi ${st.full_name},</p><p>Your Mentor <strong>${user.full_name}</strong> sent a reminder regarding your progress:</p><blockquote>${reminderMsg}</blockquote><p>Sign in to your Student Portal to complete and submit your work.</p>`,
       });

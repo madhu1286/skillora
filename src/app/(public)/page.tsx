@@ -44,7 +44,7 @@ export default async function HomePage() {
     <div>
       {/* 1. Hero Section */}
       <HeroBanner
-        headline={brand.heroHeadline || "Unlock Your Potential with Skillora"}
+        headline={brand.heroHeadline || "Unlock Your Potential with Grindit Up"}
         description={
           brand.heroDescription ||
           "Learn industry-ready skills, gain real-world experience through internships, connect with expert mentors and build your future."
@@ -59,7 +59,7 @@ export default async function HomePage() {
       {/* 2. About Section */}
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="max-w-3xl">
-          <Badge variant="purple">About Skillora</Badge>
+          <Badge variant="purple">About Grindit Up</Badge>
           <h2 className="text-3xl font-extrabold mt-3 tracking-tight">
             Built for Real Skills, Mentorship, and Verified Outcomes
           </h2>
@@ -225,7 +225,7 @@ export default async function HomePage() {
               Founders & Academic Leadership
             </h2>
             <p className="text-sm text-slate-600 dark:text-slate-400 mt-2">
-              Managed directly through the Skillora Admin CMS.
+              Managed directly through the Grindit Up Admin CMS.
             </p>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
@@ -252,12 +252,12 @@ export default async function HomePage() {
       </section>
 
       {/* 8. Achievements Section (Real DB Stats) */}
-      <section id="achievements" className="skillora-gradient py-16">
+      <section id="achievements" className="grindit-gradient py-16">
         <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="text-center text-white mb-10">
             <Badge variant="cyan">Live Platform Metrics</Badge>
             <h2 className="text-3xl font-extrabold mt-2">
-              Skillora Impact & Achievements
+              Grindit Up Impact & Achievements
             </h2>
           </div>
           <AchievementsGrid stats={data.stats} />
@@ -268,7 +268,7 @@ export default async function HomePage() {
       <section className="mx-auto max-w-7xl px-4 py-16 sm:px-6 lg:px-8">
         <div className="mb-8">
           <Badge variant="purple">Campus & Community</Badge>
-          <h2 className="text-3xl font-extrabold mt-2">Skillora Gallery</h2>
+          <h2 className="text-3xl font-extrabold mt-2">Grindit Up Gallery</h2>
         </div>
         <GallerySection items={gallery} />
       </section>

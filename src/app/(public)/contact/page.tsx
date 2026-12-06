@@ -49,7 +49,7 @@ export default function ContactPage() {
   return (
     <div className="mx-auto max-w-6xl px-4 py-14 sm:px-6 lg:px-8 grid grid-cols-1 lg:grid-cols-12 gap-10">
       <div className="lg:col-span-5 space-y-6">
-        <Badge variant="cyan">Contact Skillora</Badge>
+        <Badge variant="cyan">Contact Grindit Up</Badge>
         <h1 className="text-4xl font-extrabold tracking-tight">
           We&apos;d Love to Hear From You
         </h1>
@@ -62,7 +62,7 @@ export default function ContactPage() {
           <div className="flex items-start gap-3">
             <MapPin className="h-5 w-5 text-violet-600 shrink-0 mt-0.5" />
             <div>
-              <p className="font-semibold text-sm">Skillora HQ</p>
+              <p className="font-semibold text-sm">Grindit Up HQ</p>
               <p className="text-xs text-slate-500">
                 Indiranagar Tech Hub, 100 Feet Rd, Bengaluru 560038
               </p>
@@ -72,7 +72,7 @@ export default function ContactPage() {
             <Mail className="h-5 w-5 text-cyan-500 shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold text-sm">Admissions & Support</p>
-              <p className="text-xs text-slate-500">admissions@skillora.edu</p>
+              <p className="text-xs text-slate-500">admissions@grinditup.edu</p>
             </div>
           </div>
           <div className="flex items-start gap-3">

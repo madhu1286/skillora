@@ -11,7 +11,7 @@ export default async function CoursesPage() {
   return (
     <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8 space-y-10">
       <div className="max-w-2xl space-y-3">
-        <Badge variant="cyan">Skillora Course Catalog</Badge>
+        <Badge variant="cyan">Grindit Up Course Catalog</Badge>
         <h1 className="text-4xl font-extrabold tracking-tight">
           Industry-Ready Courses & Career Tracks
         </h1>

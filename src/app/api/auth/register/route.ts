@@ -130,7 +130,7 @@ export async function POST(req: NextRequest) {
       await query(
         `INSERT INTO student_portfolios (user_id, slug, headline, is_public)
          VALUES ($1, $2, $3, TRUE)`,
-        [user.id, portfolioSlug, `${parsed.data.fullName} — Skillora Learner`]
+        [user.id, portfolioSlug, `${parsed.data.fullName} — Grindit Up Learner`]
       );
 
       const token = await signSessionToken({
@@ -143,10 +143,10 @@ export async function POST(req: NextRequest) {
       const verifyUrl = `${getAppUrl()}/api/auth/verify-email?token=${verificationToken}`;
       await sendEmail({
         to: user.email,
-        subject: "Welcome to Skillora — Verify Your Email",
+        subject: "Welcome to Grindit Up — Verify Your Email",
         templateName: "registration_verification",
         html: `
-          <h2>Welcome to Skillora, ${user.full_name}!</h2>
+          <h2>Welcome to Grindit Up, ${user.full_name}!</h2>
           <p>Your student account has been created. Please verify your email address:</p>
           <p><a href="${verifyUrl}">Verify Email Address</a></p>
         `,
@@ -155,7 +155,7 @@ export async function POST(req: NextRequest) {
 
       await createNotification({
         userId: user.id,
-        title: "Welcome to Skillora!",
+        title: "Welcome to Grindit Up!",
         message: "Complete your profile and explore courses, internships, and workshops.",
         type: "success",
         linkUrl: "/student",

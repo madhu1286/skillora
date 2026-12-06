@@ -290,7 +290,7 @@ function RegistrationWizard() {
         key: orderInfo.keyId || razorpayConfig.keyId,
         amount: orderInfo.amountPaise || Math.round(orderInfo.amountInr * 100),
         currency: orderInfo.currency || "INR",
-        name: "SKILLORA",
+        name: "GRINDIT UP",
         description: selectedCourse?.title || "Course Enrollment",
         order_id: orderInfo.orderId,
         prefill: {
@@ -689,7 +689,7 @@ function RegistrationWizard() {
             )}
           </div>
           <p className="text-[11px] text-slate-500">
-            Security guarantee: Skillora never stores card numbers or CVV, and course access activates only after backend cryptographic verification.
+            Security guarantee: Grindit Up never stores card numbers or CVV, and course access activates only after backend cryptographic verification.
           </p>
         </Card>
       )}

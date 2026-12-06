@@ -10,7 +10,7 @@ import { createNotification, sendEmail } from "@/lib/notifications";
 
 const CERT_STORAGE_DIR =
   process.env.VERCEL === "1"
-    ? path.join(os.tmpdir(), "skillora-certificates")
+    ? path.join(os.tmpdir(), "grindit-up-certificates")
     : path.join(process.cwd(), "storage", "certificates");
 
 export async function generateNextCertificateCode(): Promise<string> {
@@ -67,7 +67,7 @@ export async function renderCertificatePdfBuffer(params: {
       .fillColor("#1e1b4b")
       .font("Helvetica-Bold")
       .fontSize(26)
-      .text("SKILLORA", 56, 56, { continued: true })
+      .text("GRINDIT UP", 56, 56, { continued: true })
       .fillColor("#6d28d9")
       .fontSize(13)
       .text("   EDTECH & CAREER ACADEMY", { align: "left" });
@@ -150,7 +150,7 @@ export async function renderCertificatePdfBuffer(params: {
       .fillColor("#475569")
       .font("Helvetica")
       .fontSize(9)
-      .text("Academic Director, Skillora", 80, sigY + 24, { width: 170, align: "center" });
+      .text("Academic Director, Grindit Up", 80, sigY + 24, { width: 170, align: "center" });
 
     doc.moveTo(300, sigY).lineTo(470, sigY).lineWidth(1).stroke("#64748b");
     doc
@@ -162,7 +162,7 @@ export async function renderCertificatePdfBuffer(params: {
       .fillColor("#475569")
       .font("Helvetica")
       .fontSize(9)
-      .text("Founder & CEO, Skillora", 300, sigY + 24, { width: 170, align: "center" });
+      .text("Founder & CEO, Grindit Up", 300, sigY + 24, { width: 170, align: "center" });
 
     // QR Code Block
     doc.image(qrBuffer, w - 165, h - 175, { width: 95, height: 95 });
@@ -194,7 +194,7 @@ export async function saveCertificatePdf(
   const supabase = getSupabaseAdminClient();
   if (supabase) {
     try {
-      const bucket = "skillora-media";
+      const bucket = "grindit-up-media";
       const { data: buckets } = await supabase.storage.listBuckets();
       if (!buckets?.some((b) => b.name === bucket)) {
         await supabase.storage.createBucket(bucket, { public: true });
@@ -445,11 +445,11 @@ export async function issueCourseCertificate(params: {
   if (status === "valid") {
     await sendEmail({
       to: user.email,
-      subject: `Congratulations! Your Skillora Certificate (${certificateCode})`,
+      subject: `Congratulations! Your Grindit Up Certificate (${certificateCode})`,
       templateName: "certificate_issued",
       html: `
         <h2>Congratulations, ${user.full_name}!</h2>
-        <p>You have successfully completed <strong>${course.title}</strong> on Skillora.</p>
+        <p>You have successfully completed <strong>${course.title}</strong> on Grindit Up.</p>
         <p><strong>Certificate ID:</strong> ${certificateCode}</p>
         <p>Verify your certificate anytime at: <a href="${verifyUrl}">${verifyUrl}</a></p>
         <p>Your verified PDF certificate is attached to this email.</p>

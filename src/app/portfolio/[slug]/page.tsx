@@ -92,7 +92,7 @@ export default async function PublicPortfolioPage({
     <div className="min-h-screen flex flex-col">
       <PublicNavbar />
       <main className="flex-1 mx-auto max-w-5xl w-full px-4 py-12 space-y-8">
-        <Card className="p-8 skillora-gradient text-white">
+        <Card className="p-8 grindit-gradient text-white">
           <div className="flex flex-col sm:flex-row items-start sm:items-center gap-6">
             <img
               src={
@@ -103,7 +103,7 @@ export default async function PublicPortfolioPage({
               className="h-20 w-20 rounded-2xl border-2 border-cyan-400 object-cover"
             />
             <div className="flex-1">
-              <Badge variant="cyan">Verified Skillora Portfolio</Badge>
+              <Badge variant="cyan">Verified Grindit Up Portfolio</Badge>
               <h1 className="text-3xl font-extrabold mt-2">{portfolio.full_name}</h1>
               <p className="text-cyan-200 font-medium">{portfolio.headline}</p>
               {portfolio.college_name && (

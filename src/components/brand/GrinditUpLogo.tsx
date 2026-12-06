@@ -1,19 +1,19 @@
 import React from "react";
 import { cn } from "@/lib/utils";
 
-interface SkilloraLogoProps {
+interface GrinditUpLogoProps {
   className?: string;
   showTagline?: boolean;
   inverted?: boolean;
   size?: "sm" | "md" | "lg";
 }
 
-export function SkilloraLogo({
+export function GrinditUpLogo({
   className,
   showTagline = false,
   inverted = false,
   size = "md",
-}: SkilloraLogoProps) {
+}: GrinditUpLogoProps) {
   const iconSizes = {
     sm: "h-8 w-8",
     md: "h-10 w-10",
@@ -35,13 +35,13 @@ export function SkilloraLogo({
         aria-hidden="true"
       >
         <defs>
-          <linearGradient id="skilloraGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+          <linearGradient id="grinditUpGrad" x1="0" y1="0" x2="48" y2="48" gradientUnits="userSpaceOnUse">
             <stop offset="0%" stopColor="#1e1b4b" />
             <stop offset="55%" stopColor="#6d28d9" />
             <stop offset="100%" stopColor="#06b6d4" />
           </linearGradient>
         </defs>
-        <rect width="48" height="48" rx="12" fill="url(#skilloraGrad)" />
+        <rect width="48" height="48" rx="12" fill="url(#grinditUpGrad)" />
         <path
           d="M24 10L38 17L24 24L10 17L24 10Z"
           fill="#ffffff"
@@ -63,7 +63,7 @@ export function SkilloraLogo({
             inverted ? "text-white" : "text-slate-900 dark:text-white"
           )}
         >
-          SKILL<span className="text-cyan-500">ORA</span>
+          GRINDIT <span className="text-cyan-500">UP</span>
         </span>
         {showTagline && (
           <span

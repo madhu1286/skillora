@@ -148,7 +148,7 @@ export async function POST(req: NextRequest) {
 
     await sendEmail({
       to: user.email,
-      subject: `Skillora Exam Result: ${exam.title} — ${scorePercent}%`,
+      subject: `Grindit Up Exam Result: ${exam.title} — ${scorePercent}%`,
       templateName: "exam_result",
       html: `<p>Hi ${user.full_name}, you scored <strong>${scorePercent}%</strong> (${correctCount}/${total}) on <strong>${exam.title}</strong>. Status: <strong>${passed ? "PASSED" : "RETAKE REQUIRED (Min 75%)"}</strong>.</p>`,
     });

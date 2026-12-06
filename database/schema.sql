@@ -1,3 +1,3 @@
--- Complete Skillora PostgreSQL Schema
+-- Complete Grindit Up PostgreSQL Schema
 -- See database/migrations/001_init.sql and database/migrations/002_rls_policies.sql
 -- Run migrations in order when deploying to Supabase PostgreSQL.

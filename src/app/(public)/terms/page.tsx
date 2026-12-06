@@ -4,7 +4,7 @@ import { Badge, Card } from "@/components/ui/card";
 export default function TermsPage() {
   return (
     <div className="mx-auto max-w-4xl px-4 py-14 sm:px-6 space-y-6">
-      <Badge variant="purple">Skillora Governance</Badge>
+      <Badge variant="purple">Grindit Up Governance</Badge>
       <h1 className="text-3xl font-extrabold">Terms & Conditions</h1>
       <Card className="p-6 sm:p-8 space-y-4 text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
         <p><strong>1. Enrollment & Access:</strong> Course access is activated exclusively after backend payment verification or authorized institutional onboarding. Accounts are strictly individual and non-transferable.</p>

@@ -19,7 +19,7 @@ export function ImageUploader({
   label = "Profile Image",
   value,
   onChange,
-  fallbackSeed = "Skillora",
+  fallbackSeed = "Grindit Up",
   rounded = "full",
 }: ImageUploaderProps) {
   const { toast } = useToast();

@@ -320,7 +320,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
           {/* OVERVIEW */}
           {tab === "overview" && (
             <div className="space-y-6">
-              <Card className="p-6 skillora-gradient text-white">
+              <Card className="p-6 grindit-gradient text-white">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
                   <div>
                     <Badge variant="cyan">Student Workspace</Badge>
@@ -328,7 +328,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                       Welcome back, {data.profile.full_name}!
                     </h2>
                     <p className="text-sm text-slate-200 mt-1">
-                      {data.profile.college_name || "Skillora Learner"}{" "}
+                      {data.profile.college_name || "Grindit Up Learner"}{" "}
                       {data.profile.roll_number ? `• ${data.profile.roll_number}` : ""}
                     </p>
                   </div>
@@ -646,7 +646,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                             internshipId: intp.id,
                             motivation:
                               internMotivation[intp.id] ||
-                              "Excited to build real industry projects with Skillora mentors.",
+                              "Excited to build real industry projects with Grindit Up mentors.",
                           },
                           "Application Submitted"
                         )
@@ -882,7 +882,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
               <Card className="lg:col-span-5 p-6 space-y-4">
                 <h3 className="font-bold text-lg flex items-center gap-2">
                   <Trophy className="h-5 w-5 text-amber-500" />
-                  Skillora Leaderboard & Badges
+                  Grindit Up Leaderboard & Badges
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {(data.profile.badges || []).map((b) => (

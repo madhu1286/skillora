@@ -1,7 +1,7 @@
 import crypto from "node:crypto";
 import Razorpay from "razorpay";
 
-const TEST_FALLBACK_SECRET = "skillora_test_razorpay_secret_only_for_dev";
+const TEST_FALLBACK_SECRET = "grindit_up_test_razorpay_secret_only_for_dev";
 
 export function isLiveRazorpayConfigured(): boolean {
   return Boolean(process.env.RAZORPAY_KEY_ID && process.env.RAZORPAY_KEY_SECRET);
@@ -10,7 +10,7 @@ export function isLiveRazorpayConfigured(): boolean {
 export function getRazorpayPublicConfig() {
   return {
     configured: isLiveRazorpayConfigured(),
-    keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "rzp_test_skillora_local",
+    keyId: process.env.NEXT_PUBLIC_RAZORPAY_KEY_ID || process.env.RAZORPAY_KEY_ID || "rzp_test_grinditup_local",
     mode: isLiveRazorpayConfigured() ? ("razorpay" as const) : ("test_mode" as const),
   };
 }

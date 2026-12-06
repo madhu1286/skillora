@@ -12,7 +12,7 @@ import {
   Phone,
   ShieldCheck,
 } from "lucide-react";
-import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -111,10 +111,10 @@ function ResetPasswordInner() {
           setSessionInfo(data);
 
           if (typeof window !== "undefined") {
-            const cached = window.sessionStorage.getItem("skillora_dev_otp_preview");
+            const cached = window.sessionStorage.getItem("grindit-up_dev_otp_preview");
             if (cached) {
               setOtpSentInfo(JSON.parse(cached));
-              window.sessionStorage.removeItem("skillora_dev_otp_preview");
+              window.sessionStorage.removeItem("grindit-up_dev_otp_preview");
             }
           }
           return;
@@ -215,7 +215,7 @@ function ResetPasswordInner() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Failed to complete action");
-      window.dispatchEvent(new Event("skillora-auth-changed"));
+      window.dispatchEvent(new Event("grindit-up-auth-changed"));
       toast({ type: "success", title: "Success", description: data.message });
       router.replace(data.redirectTo || "/student");
     } catch (err) {
@@ -233,11 +233,11 @@ function ResetPasswordInner() {
     sessionInfo && (!sessionInfo.twoFactorRequired || sessionInfo.twoFactorVerified);
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-4 skillora-gradient">
+    <div className="min-h-screen flex items-center justify-center p-4 grindit-gradient">
       <div className="w-full max-w-lg space-y-5 my-8">
         <div className="text-center">
           <Link href="/">
-            <SkilloraLogo inverted size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted size="lg" className="mx-auto" />
           </Link>
         </div>
 
@@ -419,7 +419,7 @@ function ResetPasswordInner() {
               ) : (
                 <div className="space-y-4 rounded-xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/50 dark:bg-cyan-950/20 p-4">
                   <p className="text-xs text-slate-600 dark:text-slate-300">
-                    Your identity has passed 2-step verification. Click below to sign directly into your Skillora portal without changing your password.
+                    Your identity has passed 2-step verification. Click below to sign directly into your Grindit Up portal without changing your password.
                   </p>
                   <Button
                     type="button"
@@ -444,7 +444,7 @@ function ResetPasswordInner() {
 
 export default function ResetPasswordPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen skillora-gradient" />}>
+    <Suspense fallback={<div className="min-h-screen grindit-gradient" />}>
       <ResetPasswordInner />
     </Suspense>
   );
