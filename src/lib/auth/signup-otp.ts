@@ -120,8 +120,9 @@ export async function issueSignupOtp(params: {
   const displayName = params.fullName?.trim() || "Learner";
   const mailResult = await sendEmail({
     to: normalizedEmail,
-    subject: `Grindit Up Account Verification Code: ${otp}`,
+    subject: `Grindit Up Verification Code: ${otp}`,
     templateName: "signup_email_otp",
+    text: `Hi ${displayName}, your Grindit Up verification code is ${otp}. This code expires in 10 minutes.`,
     html: `
       <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
         <h2 style="margin:0 0 8px;color:#4c1d95;">Verify Your Email — Grindit Up</h2>
@@ -155,7 +156,9 @@ export async function issueSignupOtp(params: {
     sent: false,
     provider: mailResult.provider,
     error:
-      "Email OTP delivery is not configured on the server yet. Admin must configure GMAIL_USER + GMAIL_APP_PASSWORD (or RESEND_API_KEY) in Vercel Environment Variables.",
+      mailResult.status === "failed"
+        ? `OTP email failed to deliver (${mailResult.errorMessage || "SMTP error"}). Verify GMAIL_USER & GMAIL_APP_PASSWORD.`
+        : "Email OTP delivery is not configured on the server yet. Admin must configure GMAIL_USER + GMAIL_APP_PASSWORD (or RESEND_API_KEY) in Vercel Environment Variables.",
   };
 }
 

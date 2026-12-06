@@ -32,14 +32,29 @@ export async function sendEmail(params: {
   to: string;
   subject: string;
   html: string;
+  text?: string;
   templateName: string;
   attachments?: EmailAttachment[];
   payload?: Record<string, unknown>;
-}): Promise<{ status: "sent" | "failed" | "queued_no_credentials"; provider: string }> {
+}): Promise<{
+  status: "sent" | "failed" | "queued_no_credentials";
+  provider: string;
+  errorMessage?: string | null;
+}> {
   const fromAddress = process.env.EMAIL_FROM || "Grindit Up <noreply@grinditup.edu>";
   let provider: "resend" | "gmail" | "local_queue" = "local_queue";
   let status: "sent" | "failed" | "queued_no_credentials" = "queued_no_credentials";
   let errorMessage: string | null = null;
+  const plainText =
+    params.text ||
+    params.html
+      .replace(/<style[\s\S]*?<\/style>/gi, " ")
+      .replace(/<[^>]+>/g, " ")
+      .replace(/\s+/g, " ")
+      .trim();
+
+  const gmailUser = process.env.GMAIL_USER?.trim();
+  const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
 
   try {
     if (process.env.RESEND_API_KEY) {
@@ -61,19 +76,21 @@ export async function sendEmail(params: {
       } else {
         status = "sent";
       }
-    } else if (process.env.GMAIL_USER && process.env.GMAIL_APP_PASSWORD) {
+    } else if (gmailUser && gmailPass) {
       provider = "gmail";
       const transporter = nodemailer.createTransport({
         service: "gmail",
         auth: {
-          user: process.env.GMAIL_USER,
-          pass: process.env.GMAIL_APP_PASSWORD,
+          user: gmailUser,
+          pass: gmailPass,
         },
       });
-      await transporter.sendMail({
-        from: process.env.GMAIL_USER,
+      const info = await transporter.sendMail({
+        from: `"Grindit Up" <${gmailUser}>`,
+        replyTo: gmailUser,
         to: params.to,
         subject: params.subject,
+        text: plainText,
         html: params.html,
         attachments: params.attachments?.map((a) => ({
           filename: a.filename,
@@ -81,7 +98,12 @@ export async function sendEmail(params: {
           contentType: a.contentType ?? "application/pdf",
         })),
       });
-      status = "sent";
+      if (info.rejected && info.rejected.length > 0) {
+        status = "failed";
+        errorMessage = `SMTP rejected recipient: ${info.rejected.join(", ")}`;
+      } else {
+        status = "sent";
+      }
     } else {
       provider = "local_queue";
       status = "queued_no_credentials";
@@ -111,7 +133,7 @@ export async function sendEmail(params: {
     ]
   );
 
-  return { status, provider };
+  return { status, provider, errorMessage };
 }
 
 export async function retryFailedEmails(): Promise<{ retried: number; sent: number }> {
