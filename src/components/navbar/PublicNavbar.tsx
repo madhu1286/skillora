@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Menu, Moon, Sun, X, ShieldCheck } from "lucide-react";
+import { Menu, Moon, Palette, Sun, X, ShieldCheck } from "lucide-react";
 import { SkilloraLogo } from "@/components/brand/SkilloraLogo";
 import { Button } from "@/components/ui/button";
 import { useTheme } from "@/components/ui/theme-provider";
@@ -22,11 +22,11 @@ const navItems = [
 
 export function PublicNavbar() {
   const pathname = usePathname();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, setStudioOpen } = useTheme();
   const [open, setOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-40 border-b border-slate-200/80 dark:border-slate-800/80 bg-white/85 dark:bg-slate-950/85 backdrop-blur-lg">
+    <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--card)]/85 backdrop-blur-lg">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
         <Link href="/" className="shrink-0">
           <SkilloraLogo size="sm" />
@@ -66,8 +66,18 @@ export function PublicNavbar() {
           </Link>
 
           <button
+            onClick={() => setStudioOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            aria-label="Open theme gallery and customizer"
+            title="Choose & customize Light / Dark themes"
+          >
+            <Palette className="h-4 w-4 text-[var(--primary)]" />
+            <span className="hidden sm:inline">Themes</span>
+          </button>
+
+          <button
             onClick={toggleTheme}
-            className="rounded-xl p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="rounded-xl p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
             aria-label="Toggle color theme"
           >
             {theme === "dark" ? (

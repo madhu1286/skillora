@@ -10,9 +10,14 @@
   --muted: #f1f5f9;
   --muted-foreground: #64748b;
   --border: #e2e8f0;
-  --primary: #4c1d95;
+  --primary: #6d28d9;
   --primary-foreground: #ffffff;
   --accent: #06b6d4;
+  --gradient-from: #0f172a;
+  --gradient-via: #311068;
+  --gradient-to: #0e7490;
+  --theme-bg-image: none;
+  --theme-bg-opacity: 0.35;
 }
 
 .dark {
@@ -26,6 +31,11 @@
   --primary: #7c3aed;
   --primary-foreground: #ffffff;
   --accent: #22d3ee;
+  --gradient-from: #090d1e;
+  --gradient-via: #3b0764;
+  --gradient-to: #0e7490;
+  --theme-bg-image: none;
+  --theme-bg-opacity: 0.45;
 }
 
 @theme inline {
@@ -40,17 +50,39 @@ html {
 }
 
 body {
+  position: relative;
+  z-index: 0;
   background-color: var(--background);
   color: var(--foreground);
   font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
+  transition: background-color 0.25s ease, color 0.25s ease;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-image: var(--theme-bg-image);
+  background-size: cover;
+  background-position: center;
+  background-repeat: no-repeat;
+  opacity: var(--theme-bg-opacity);
+  transition: opacity 0.25s ease;
 }
 
 .skillora-gradient {
-  background: linear-gradient(135deg, #0f172a 0%, #311068 55%, #0e7490 100%);
+  background: linear-gradient(
+    135deg,
+    var(--gradient-from) 0%,
+    var(--gradient-via) 55%,
+    var(--gradient-to) 100%
+  );
 }
 
 .skillora-text-gradient {
-  background: linear-gradient(90deg, #6d28d9 0%, #06b6d4 100%);
+  background: linear-gradient(90deg, var(--primary) 0%, var(--accent) 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;

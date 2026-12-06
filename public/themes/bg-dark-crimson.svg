@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" width="1440" height="900" fill="none">
+  <defs>
+    <radialGradient id="b1-dark-crimson" cx="0.12" cy="0.15" r="0.55">
+      <stop offset="0%" stop-color="#db2777" stop-opacity="0.24"/>
+      <stop offset="100%" stop-color="#db2777" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b2-dark-crimson" cx="0.88" cy="0.22" r="0.5">
+      <stop offset="0%" stop-color="#c084fc" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#c084fc" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="b3-dark-crimson" cx="0.5" cy="0.88" r="0.55">
+      <stop offset="0%" stop-color="#701a75" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#701a75" stop-opacity="0"/>
+    </radialGradient>
+    <pattern id="grid-dark-crimson" width="48" height="48" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.2" fill="#ffffff" fill-opacity="0.08"/>
+    </pattern>
+  </defs>
+  <rect width="1440" height="900" fill="url(#b1-dark-crimson)"/>
+  <rect width="1440" height="900" fill="url(#b2-dark-crimson)"/>
+  <rect width="1440" height="900" fill="url(#b3-dark-crimson)"/>
+  <rect width="1440" height="900" fill="url(#grid-dark-crimson)"/>
+  <path d="M-80 620 C 320 510, 640 760, 1520 540" stroke="#c084fc" stroke-opacity="0.14" stroke-width="2"/>
+  <path d="M-80 690 C 380 580, 760 820, 1520 620" stroke="#db2777" stroke-opacity="0.16" stroke-width="1.5"/>
+</svg>

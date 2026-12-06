@@ -12,6 +12,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Palette,
   Pencil,
   Sun,
   UserCog,
@@ -52,7 +53,7 @@ export function PortalShell({
   children: React.ReactNode;
 }) {
   const router = useRouter();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, toggleTheme, setStudioOpen } = useTheme();
   const { toast } = useToast();
   const [collapsed, setCollapsed] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -184,11 +185,11 @@ export function PortalShell({
     `https://api.dicebear.com/9.x/initials/svg?seed=${encodeURIComponent(currentUser.full_name)}`;
 
   return (
-    <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
+    <div className="min-h-screen flex bg-transparent text-[var(--foreground)]">
       {/* Desktop Sidebar */}
       <aside
         className={cn(
-          "hidden lg:flex flex-col border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-200 shrink-0",
+          "hidden lg:flex flex-col border-r border-[var(--border)] bg-[var(--card)]/90 backdrop-blur-md transition-all duration-200 shrink-0",
           collapsed ? "w-20" : "w-68"
         )}
       >
@@ -227,7 +228,7 @@ export function PortalShell({
                   className={cn(
                     "w-full flex items-center justify-between rounded-xl px-3 py-2.5 text-sm font-medium transition-colors cursor-pointer",
                     active
-                      ? "bg-violet-600 text-white shadow-sm"
+                      ? "bg-[var(--primary)] text-[var(--primary-foreground)] shadow-sm"
                       : "text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
                   )}
                   title={collapsed ? item.label : undefined}
@@ -319,7 +320,7 @@ export function PortalShell({
 
       {/* Main Content */}
       <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
+        <header className="h-16 border-b border-[var(--border)] bg-[var(--card)]/90 backdrop-blur-md px-4 sm:px-6 flex items-center justify-between sticky top-0 z-30">
           <div className="flex items-center gap-3">
             <button
               className="lg:hidden rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -355,8 +356,18 @@ export function PortalShell({
             </button>
 
             <button
+              onClick={() => setStudioOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl px-2.5 py-2 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              aria-label="Open theme gallery and customizer"
+              title="Choose & customize Light / Dark themes"
+            >
+              <Palette className="h-4 w-4 text-[var(--primary)]" />
+              <span className="hidden md:inline">Themes</span>
+            </button>
+
+            <button
               onClick={toggleTheme}
-              className="rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800"
+              className="rounded-xl p-2 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               aria-label="Toggle theme"
             >
               {theme === "dark" ? (
