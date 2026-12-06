@@ -234,6 +234,11 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     name: string;
     email: string;
   } | null>(null);
+  const [confirmDeleteCourse, setConfirmDeleteCourse] = useState<{
+    id: string;
+    title: string;
+    code: string;
+  } | null>(null);
   const [idCardModal, setIdCardModal] = useState<{
     id: string;
     fullName: string;
@@ -345,8 +350,8 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
   ) => {
     const res = await fetch(url, {
       method,
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      headers: payload !== undefined ? { "Content-Type": "application/json" } : undefined,
+      body: payload !== undefined ? JSON.stringify(payload) : undefined,
     });
     const json = await res.json();
     if (!res.ok) {
@@ -1133,6 +1138,21 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         }
                       >
                         Close Batch & Email Mentor Report
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                        onClick={() =>
+                          setConfirmDeleteCourse({
+                            id: c.id,
+                            title: c.title,
+                            code: c.course_code,
+                          })
+                        }
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Delete
                       </Button>
                     </div>
                   </Card>
@@ -2065,6 +2085,24 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
             "User Deleted"
           );
           setConfirmDeleteUser(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCourse)}
+        title={`Delete course "${confirmDeleteCourse?.title}"?`}
+        description={`Permanently delete ${confirmDeleteCourse?.code || "this course"} along with its modules, lessons, exams, and enrollments? This action cannot be undone.`}
+        confirmLabel="Delete Course"
+        onCancel={() => setConfirmDeleteCourse(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteCourse) return;
+          await runAction(
+            `/api/admin/courses?id=${encodeURIComponent(confirmDeleteCourse.id)}`,
+            "DELETE",
+            undefined,
+            "Course Deleted"
+          );
+          setConfirmDeleteCourse(null);
         }}
       />
 
