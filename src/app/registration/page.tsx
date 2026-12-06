@@ -208,6 +208,27 @@ function RegistrationWizard() {
 
   const selectedCourse = courses.find((c) => c.slug === selectedSlug) || courses[0];
   const selectedMentor = mentors.find((m) => m.id === form.preferredMentorId);
+  const isFreeCourse = Number(selectedCourse?.fee_amount || 0) <= 0;
+
+  const activateEnrolledView = (receipt: {
+    receiptNumber: string;
+    transactionRef: string;
+    courseSlug: string;
+  }) => {
+    setVerifiedReceipt(receipt);
+    setStep(6);
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new Event("grindit-up-auth-changed"));
+    }
+    toast({
+      type: "success",
+      title: "Enrollment Confirmed!",
+      description: `Receipt ${receipt.receiptNumber} verified. Opening your course modules...`,
+    });
+    setTimeout(() => {
+      router.push(`/student/courses/${receipt.courseSlug}`);
+    }, 900);
+  };
 
   const handleCreateOrder = async () => {
     if (!loggedInUser) {
@@ -245,6 +266,14 @@ function RegistrationWizard() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Order creation failed");
+      if (data.freeEnrollment && data.verified) {
+        activateEnrolledView({
+          receiptNumber: data.receiptNumber,
+          transactionRef: data.transactionRef,
+          courseSlug: data.courseSlug,
+        });
+        return;
+      }
       setOrderInfo(data);
       setStep(5);
     } catch (err) {
@@ -286,23 +315,11 @@ function RegistrationWizard() {
       });
       return;
     }
-    setVerifiedReceipt({
+    activateEnrolledView({
       receiptNumber: data.receiptNumber,
       transactionRef: data.transactionRef,
       courseSlug: data.courseSlug,
     });
-    setStep(6);
-    if (typeof window !== "undefined") {
-      window.dispatchEvent(new Event("grindit-up-auth-changed"));
-    }
-    toast({
-      type: "success",
-      title: "Enrollment Confirmed!",
-      description: `Receipt ${data.receiptNumber} verified. Opening your course modules...`,
-    });
-    setTimeout(() => {
-      router.push(`/student/courses/${data.courseSlug}`);
-    }, 1000);
   };
 
   const handleVerifyPayment = async (outcome: "paid" | "failed" | "pending") => {
@@ -387,8 +404,12 @@ function RegistrationWizard() {
     <div className="mx-auto max-w-4xl px-4 py-10 sm:px-6 space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <Badge variant="purple">Step {step} of 6</Badge>
-          <h1 className="text-3xl font-extrabold mt-1">Course Enrollment & Payment</h1>
+          <Badge variant="purple">
+            Step {isFreeCourse && step === 6 ? 5 : step} of {isFreeCourse ? 5 : 6}
+          </Badge>
+          <h1 className="text-3xl font-extrabold mt-1">
+            {isFreeCourse ? "Course Enrollment" : "Course Enrollment & Payment"}
+          </h1>
         </div>
         {!loggedInUser && (
           <Link href={`/login?next=${encodeURIComponent(`/registration?course=${selectedSlug}`)}`}>
@@ -400,17 +421,33 @@ function RegistrationWizard() {
       </div>
 
       {/* Stepper bar */}
-      <div className="grid grid-cols-6 gap-2">
-        {["Course", "Details", "Mentor", "Confirm", "Pay", "Enrolled"].map((lbl, idx) => (
+      <div className={`grid gap-2 ${isFreeCourse ? "grid-cols-5" : "grid-cols-6"}`}>
+        {(isFreeCourse
+          ? [
+              { id: 1, lbl: "Course" },
+              { id: 2, lbl: "Details" },
+              { id: 3, lbl: "Mentor" },
+              { id: 4, lbl: "Confirm" },
+              { id: 6, lbl: "Enrolled" },
+            ]
+          : [
+              { id: 1, lbl: "Course" },
+              { id: 2, lbl: "Details" },
+              { id: 3, lbl: "Mentor" },
+              { id: 4, lbl: "Confirm" },
+              { id: 5, lbl: "Pay" },
+              { id: 6, lbl: "Enrolled" },
+            ]
+        ).map((item, idx) => (
           <div
-            key={lbl}
+            key={item.lbl}
             className={`rounded-xl px-2 py-2 text-center text-[11px] font-bold ${
-              step >= idx + 1
+              step >= item.id
                 ? "bg-violet-600 text-white"
                 : "bg-slate-200 dark:bg-slate-800 text-slate-500"
             }`}
           >
-            {idx + 1}. {lbl}
+            {idx + 1}. {item.lbl}
           </div>
         ))}
       </div>
@@ -641,7 +678,13 @@ function RegistrationWizard() {
                 Back
               </Button>
               <Button onClick={handleCreateOrder} disabled={busy} size="lg">
-                {busy ? "Creating Order..." : "Proceed to Payment →"}
+                {busy
+                  ? isFreeCourse
+                    ? "Enrolling..."
+                    : "Creating Order..."
+                  : isFreeCourse
+                    ? "Confirm Free Enrollment →"
+                    : "Proceed to Payment →"}
               </Button>
             </div>
           </div>

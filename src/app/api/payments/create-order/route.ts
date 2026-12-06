@@ -8,6 +8,8 @@ import {
   getRazorpayPublicConfig,
 } from "@/lib/payments/razorpay";
 import { checkRateLimit } from "@/lib/security/rate-limit";
+import { createNotification, sendEmail } from "@/lib/notifications";
+import { logAudit } from "@/lib/audit";
 
 const orderSchema = z.object({
   courseId: z.string().uuid(),
@@ -47,11 +49,12 @@ export async function POST(req: NextRequest) {
     const course = await queryOne<{
       id: string;
       title: string;
+      slug: string;
       fee_amount: string;
       status: string;
       is_published: boolean;
     }>(
-      `SELECT id, title, fee_amount::text, status, is_published FROM courses WHERE id = $1`,
+      `SELECT id, title, slug, fee_amount::text, status, is_published FROM courses WHERE id = $1`,
       [parsed.data.courseId]
     );
     if (!course || course.status !== "approved" || !course.is_published) {
@@ -93,6 +96,79 @@ export async function POST(req: NextRequest) {
 
     const amount = parseFloat(course.fee_amount);
     const receipt = `RCPT-${Date.now().toString(36).toUpperCase()}`;
+
+    // Free course (INR 0): skip payment gateway completely and activate enrollment directly
+    if (!Number.isFinite(amount) || amount <= 0) {
+      const freeOrderId = `free_${Date.now().toString(36)}_${user.id.slice(0, 6)}`;
+      const txnRef = `TXN-FREE-${Date.now().toString(36).toUpperCase()}`;
+      const freePayment = await queryOne<{ id: string }>(
+        `INSERT INTO payments (
+           user_id, course_id, razorpay_order_id, amount, currency, status, payment_method, mode, receipt_number, metadata
+         ) VALUES ($1, $2, $3, 0, 'INR', 'paid', 'free_enrollment', 'test_mode', $4, $5::jsonb)
+         RETURNING id`,
+        [
+          user.id,
+          course.id,
+          freeOrderId,
+          receipt,
+          JSON.stringify({ preferredMentorId: parsed.data.preferredMentorId ?? null, free: true }),
+        ]
+      );
+
+      await query(
+        `INSERT INTO transactions (payment_id, user_id, transaction_ref, type, amount, status, gateway_response)
+         VALUES ($1, $2, $3, 'charge', 0, 'paid', $4::jsonb)`,
+        [freePayment!.id, user.id, txnRef, JSON.stringify({ method: "free_enrollment" })]
+      );
+
+      await query(
+        `INSERT INTO enrollments (
+           user_id, course_id, registration_data, preferred_mentor_id, assigned_mentor_id, payment_id, status, enrolled_at
+         ) VALUES ($1, $2, $3::jsonb, $4, $4, $5, 'active', NOW())
+         ON CONFLICT (user_id, course_id) DO UPDATE SET
+           registration_data = EXCLUDED.registration_data,
+           preferred_mentor_id = EXCLUDED.preferred_mentor_id,
+           assigned_mentor_id = COALESCE(enrollments.assigned_mentor_id, EXCLUDED.preferred_mentor_id),
+           payment_id = EXCLUDED.payment_id,
+           status = 'active',
+           enrolled_at = COALESCE(enrollments.enrolled_at, NOW()),
+           updated_at = NOW()`,
+        [user.id, course.id, JSON.stringify(r), parsed.data.preferredMentorId ?? null, freePayment!.id]
+      );
+
+      await createNotification({
+        userId: user.id,
+        title: "Free Enrollment Confirmed!",
+        message: `You are now enrolled in ${course.title} (${receipt}). Start learning anytime!`,
+        type: "success",
+        linkUrl: `/student/courses/${course.slug}`,
+      });
+
+      await sendEmail({
+        to: user.email,
+        subject: `Enrollment Confirmed: ${course.title} (${receipt})`,
+        templateName: "enrollment_confirmed",
+        html: `<h2>Welcome to ${course.title}!</h2><p>Hi ${user.full_name}, your free enrollment (${receipt}) is active. Open your Student Portal to start learning.</p>`,
+      });
+
+      await logAudit({
+        actorId: user.id,
+        actorRole: user.role,
+        action: "FREE_COURSE_ENROLLED",
+        entityType: "course",
+        entityId: course.id,
+        details: { receipt, txnRef },
+      });
+
+      return NextResponse.json({
+        freeEnrollment: true,
+        verified: true,
+        receiptNumber: receipt,
+        transactionRef: txnRef,
+        courseSlug: course.slug,
+      });
+    }
+
     const order = await createPaymentOrder({
       amountInInr: amount,
       receipt,
