@@ -12,7 +12,9 @@ import {
   Clock,
   FileBadge2,
   Loader2,
+  MailCheck,
   MapPin,
+  ShieldCheck,
   Trash2,
   Upload,
   UserPlus,
@@ -70,6 +72,13 @@ function RegisterContent() {
   const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
   const [customCityMode, setCustomCityMode] = useState(false);
   const [uploadingIdCard, setUploadingIdCard] = useState(false);
+  const [sendingOtp, setSendingOtp] = useState(false);
+  const [verifyingOtp, setVerifyingOtp] = useState(false);
+  const [otpInput, setOtpInput] = useState("");
+  const [otpSentEmail, setOtpSentEmail] = useState<string>("");
+  const [verifiedEmail, setVerifiedEmail] = useState<string>("");
+  const [devOtpHint, setDevOtpHint] = useState<string | null>(null);
+  const [cooldown, setCooldown] = useState(0);
   const collegeContainerRef = useRef<HTMLDivElement | null>(null);
   const idCardInputRef = useRef<HTMLInputElement | null>(null);
 
@@ -89,6 +98,17 @@ function RegisterContent() {
       idCardUrl: "",
     },
   });
+
+  const emailValue = (watch("email") || "").trim().toLowerCase();
+  const fullNameValue = watch("fullName") || "";
+  const isEmailVerified = Boolean(emailValue && verifiedEmail === emailValue);
+  const isOtpSentForCurrent = Boolean(emailValue && otpSentEmail === emailValue);
+
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const t = setTimeout(() => setCooldown((c) => Math.max(0, c - 1)), 1000);
+    return () => clearTimeout(t);
+  }, [cooldown]);
 
   const collegeValue = watch("collegeName") || "";
   const cityValue = watch("place") || "";
@@ -169,7 +189,96 @@ function RegisterContent() {
     }
   };
 
+  const handleSendSignupOtp = async () => {
+    if (!emailValue || !emailValue.includes("@")) {
+      toast({
+        type: "error",
+        title: "Valid Email Required",
+        description: "Enter your Gmail or institutional email first.",
+      });
+      return;
+    }
+    setSendingOtp(true);
+    setDevOtpHint(null);
+    try {
+      const res = await fetch("/api/auth/send-signup-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailValue, fullName: fullNameValue }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Could not send OTP");
+      setOtpSentEmail(emailValue);
+      setVerifiedEmail("");
+      setOtpInput("");
+      setCooldown(30);
+      if (data.devOtpPreview) setDevOtpHint(data.devOtpPreview);
+      toast({
+        type: "success",
+        title: "Verification OTP Sent",
+        description: data.message,
+      });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Cannot Send OTP",
+        description: err instanceof Error ? err.message : "Failed to send OTP",
+      });
+    } finally {
+      setSendingOtp(false);
+    }
+  };
+
+  const handleVerifySignupOtp = async () => {
+    if (!emailValue || otpInput.trim().length !== 6) {
+      toast({
+        type: "error",
+        title: "Enter 6-Digit OTP",
+        description: "Please enter the 6-digit code sent to your Gmail.",
+      });
+      return;
+    }
+    setVerifyingOtp(true);
+    try {
+      const res = await fetch("/api/auth/verify-signup-otp", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: emailValue, otp: otpInput.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.verified) {
+        throw new Error(data.error || "Invalid OTP code");
+      }
+      setVerifiedEmail(emailValue);
+      setDevOtpHint(null);
+      toast({
+        type: "success",
+        title: "Gmail Verified!",
+        description: "Your email is verified. Finish creating your account.",
+      });
+    } catch (err) {
+      toast({
+        type: "error",
+        title: "Verification Failed",
+        description: err instanceof Error ? err.message : "Invalid OTP",
+      });
+    } finally {
+      setVerifyingOtp(false);
+    }
+  };
+
   const onSubmit = async (values: RegisterValues) => {
+    const normalizedEmail = values.email.trim().toLowerCase();
+    if (verifiedEmail !== normalizedEmail && otpInput.trim().length !== 6) {
+      toast({
+        type: "error",
+        title: "Gmail OTP Verification Required",
+        description:
+          "Please click Send OTP beside your email and verify the 6-digit code sent to your inbox.",
+      });
+      return;
+    }
+
     if (accountType === "faculty" && !values.idCardUrl?.trim()) {
       toast({
         type: "error",
@@ -198,6 +307,7 @@ function RegisterContent() {
           experienceYears: values.experienceYears ? Number(values.experienceYears) : undefined,
           institutionName: values.institutionName,
           idCardUrl: values.idCardUrl,
+          emailOtp: verifiedEmail === normalizedEmail ? undefined : otpInput.trim(),
           password: values.password,
         }),
       });
@@ -354,18 +464,89 @@ function RegisterContent() {
                   </div>
                 </div>
 
-                <div>
-                  <label className="text-xs font-semibold">Email / Gmail Address *</label>
-                  <Input
-                    type="email"
-                    placeholder="you@gmail.com"
-                    className="mt-1"
-                    {...register("email")}
-                  />
+                <div className="space-y-2.5">
+                  <div className="flex items-center justify-between">
+                    <label className="text-xs font-semibold">
+                      Email / Gmail Address *
+                    </label>
+                    {isEmailVerified && (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold">
+                        <MailCheck className="h-3.5 w-3.5" />
+                        Gmail Verified
+                      </span>
+                    )}
+                  </div>
+                  <div className="flex flex-col sm:flex-row gap-2">
+                    <Input
+                      type="email"
+                      placeholder="you@gmail.com"
+                      className="flex-1"
+                      {...register("email", {
+                        onChange: () => {
+                          if (verifiedEmail) setVerifiedEmail("");
+                          if (otpSentEmail) setOtpSentEmail("");
+                          setDevOtpHint(null);
+                        },
+                      })}
+                    />
+                    <Button
+                      type="button"
+                      variant={isEmailVerified ? "outline" : "cyan"}
+                      size="md"
+                      disabled={sendingOtp || cooldown > 0 || !emailValue}
+                      onClick={handleSendSignupOtp}
+                      className="shrink-0"
+                    >
+                      {sendingOtp
+                        ? "Sending..."
+                        : cooldown > 0
+                        ? `Resend (${cooldown}s)`
+                        : isEmailVerified
+                        ? "Verified ✓"
+                        : isOtpSentForCurrent
+                        ? "Resend OTP"
+                        : "Send OTP"}
+                    </Button>
+                  </div>
                   {errors.email && (
                     <p className="text-xs text-rose-500 mt-1">
                       {errors.email.message}
                     </p>
+                  )}
+
+                  {isOtpSentForCurrent && !isEmailVerified && (
+                    <div className="rounded-xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/70 dark:bg-cyan-950/30 p-3 space-y-2">
+                      <p className="text-xs font-semibold text-cyan-900 dark:text-cyan-200 flex items-center gap-1.5">
+                        <ShieldCheck className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                        Enter the 6-digit OTP sent to {emailValue}
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <Input
+                          maxLength={6}
+                          inputMode="numeric"
+                          placeholder="6-digit OTP"
+                          value={otpInput}
+                          onChange={(e) =>
+                            setOtpInput(e.target.value.replace(/\D/g, ""))
+                          }
+                          className="tracking-widest font-mono font-bold text-center sm:w-44"
+                        />
+                        <Button
+                          type="button"
+                          variant="primary"
+                          size="md"
+                          disabled={verifyingOtp || otpInput.trim().length !== 6}
+                          onClick={handleVerifySignupOtp}
+                        >
+                          {verifyingOtp ? "Verifying..." : "Verify OTP"}
+                        </Button>
+                      </div>
+                      {devOtpHint && (
+                        <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
+                          Local Dev Preview OTP (localhost only): <strong>{devOtpHint}</strong>
+                        </p>
+                      )}
+                    </div>
                   )}
                 </div>
 

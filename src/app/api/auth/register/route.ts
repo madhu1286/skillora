@@ -11,6 +11,11 @@ import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createNotification, sendEmail } from "@/lib/notifications";
 import { logAudit } from "@/lib/audit";
 import { ensureSupabaseAuthUser } from "@/lib/supabase";
+import {
+  consumeVerifiedSignupOtp,
+  isDisposableEmailDomain,
+  verifySignupOtpCode,
+} from "@/lib/auth/signup-otp";
 import { getAppUrl, slugify } from "@/lib/utils";
 
 const registerSchema = z.object({
@@ -27,6 +32,7 @@ const registerSchema = z.object({
   experienceYears: z.coerce.number().min(0).max(70).optional(),
   institutionName: z.string().optional(),
   idCardUrl: z.string().optional(),
+  emailOtp: z.string().optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -49,14 +55,50 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const email = parsed.data.email.trim().toLowerCase();
+    if (isDisposableEmailDomain(email)) {
+      return NextResponse.json(
+        {
+          error:
+            "Temporary or fake email domains are not allowed. Please use your real Gmail or institutional email.",
+        },
+        { status: 400 }
+      );
+    }
+
     const existing = await queryOne<{ id: string }>(
       `SELECT id FROM users WHERE LOWER(email) = LOWER($1)`,
-      [parsed.data.email]
+      [email]
     );
     if (existing) {
       return NextResponse.json(
         { error: "An account with this email already exists." },
         { status: 409 }
+      );
+    }
+
+    // Enforce Gmail / Email OTP verification before creating account
+    let otpVerified = await consumeVerifiedSignupOtp(email);
+    if (!otpVerified && parsed.data.emailOtp?.trim()) {
+      const check = await verifySignupOtpCode({
+        email,
+        otp: parsed.data.emailOtp.trim(),
+      });
+      if (!check.ok) {
+        return NextResponse.json(
+          { error: check.error || "Invalid email OTP code." },
+          { status: 400 }
+        );
+      }
+      otpVerified = await consumeVerifiedSignupOtp(email);
+    }
+    if (!otpVerified) {
+      return NextResponse.json(
+        {
+          error:
+            "Please verify your Gmail/email with the 6-digit OTP before creating your account.",
+        },
+        { status: 403 }
       );
     }
 
@@ -92,10 +134,10 @@ export async function POST(req: NextRequest) {
       phone: string | null;
     }>(
       `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, verification_token, avatar_url, phone)
-       VALUES ($1, $2, $3, $4, $5, FALSE, $6, $7, $8)
+       VALUES ($1, $2, $3, $4, $5, TRUE, $6, $7, $8)
        RETURNING id, email, full_name, role, status, email_verified, avatar_url, phone`,
       [
-        parsed.data.email.toLowerCase(),
+        email,
         passwordHash,
         parsed.data.fullName,
         role,

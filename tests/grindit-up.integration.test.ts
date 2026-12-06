@@ -3,6 +3,12 @@ import { query, queryOne, resetDatabaseForTests } from "@/lib/db";
 import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } from "@/lib/auth/session";
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
 import { checkCourseCertificateEligibility, renderCertificatePdfBuffer } from "@/lib/certificates/generator";
+import {
+  consumeVerifiedSignupOtp,
+  isDisposableEmailDomain,
+  issueSignupOtp,
+  verifySignupOtpCode,
+} from "@/lib/auth/signup-otp";
 
 describe("Grindit Up Core Platform Integration Tests", () => {
   beforeAll(async () => {
@@ -97,5 +103,30 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     const elig = await checkCourseCertificateEligibility(student!.id, fsCourse!.id);
     expect(elig.eligible).toBe(false);
     expect(elig.reasons.length).toBeGreaterThan(0);
+  });
+
+  it("blocks disposable email domains and enforces single-use signup OTP verification", async () => {
+    expect(isDisposableEmailDomain("bot@mailinator.com")).toBe(true);
+    expect(isDisposableEmailDomain("fake@yopmail.com")).toBe(true);
+    expect(isDisposableEmailDomain("student@gmail.com")).toBe(false);
+
+    const testEmail = "verify.otp.user@gmail.com";
+    const issued = await issueSignupOtp({ email: testEmail, fullName: "Test Learner" });
+    expect(issued.sent).toBe(true);
+    expect(issued.devOtpPreview).toMatch(/^\d{6}$/);
+
+    // Wrong OTP must fail and not mark verified
+    const badCheck = await verifySignupOtpCode({ email: testEmail, otp: "000000" });
+    expect(badCheck.ok).toBe(false);
+    expect(await consumeVerifiedSignupOtp(testEmail)).toBe(false);
+
+    // Valid OTP verifies and can only be consumed once
+    const goodCheck = await verifySignupOtpCode({
+      email: testEmail,
+      otp: issued.devOtpPreview!,
+    });
+    expect(goodCheck.ok).toBe(true);
+    expect(await consumeVerifiedSignupOtp(testEmail)).toBe(true);
+    expect(await consumeVerifiedSignupOtp(testEmail)).toBe(false);
   });
 });
