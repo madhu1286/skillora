@@ -128,6 +128,36 @@ function RegistrationWizard() {
     courseSlug: string;
   } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [missingFields, setMissingFields] = useState<Set<string>>(new Set());
+  const [hoveredField, setHoveredField] = useState<string | null>(null);
+
+  const step2Fields: Array<{
+    key: Exclude<keyof typeof form, "preferredMentorId">;
+    label: string;
+    required: boolean;
+    type?: string;
+  }> = [
+    { key: "fullName", label: "Full Name *", required: true },
+    { key: "dob", label: "Date of Birth (Optional)", required: false, type: "date" },
+    { key: "gmail", label: "Gmail Address *", required: true, type: "email" },
+    { key: "phone", label: "Phone Number *", required: true },
+    { key: "collegeName", label: "College Name *", required: true },
+    { key: "rollNumber", label: "College Roll / Reg Number *", required: true },
+    { key: "academicYear", label: "Academic Year *", required: true },
+    { key: "currentSemester", label: "Current Semester *", required: true },
+    { key: "place", label: "City / Place *", required: true },
+    { key: "state", label: "State *", required: true },
+    { key: "pincode", label: "Pincode *", required: true },
+  ];
+
+  const clearMissingField = (field: string) => {
+    setMissingFields((prev) => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      return next;
+    });
+  };
 
   const loadOptions = async (slugToLoad: string) => {
     setLoading(true);
@@ -442,50 +472,49 @@ function RegistrationWizard() {
         <Card className="p-6 space-y-4">
           <h2 className="text-xl font-bold">Step 2: Student Registration Details</h2>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="text-xs font-semibold">Full Name *</label>
-              <Input value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Date of Birth (Optional)</label>
-              <Input type="date" value={form.dob} onChange={(e) => setForm({ ...form, dob: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Gmail Address *</label>
-              <Input type="email" value={form.gmail} onChange={(e) => setForm({ ...form, gmail: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Phone Number *</label>
-              <Input value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">College Name *</label>
-              <Input value={form.collegeName} onChange={(e) => setForm({ ...form, collegeName: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">College Roll / Reg Number *</label>
-              <Input value={form.rollNumber} onChange={(e) => setForm({ ...form, rollNumber: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Academic Year *</label>
-              <Input value={form.academicYear} onChange={(e) => setForm({ ...form, academicYear: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Current Semester *</label>
-              <Input value={form.currentSemester} onChange={(e) => setForm({ ...form, currentSemester: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">City / Place *</label>
-              <Input value={form.place} onChange={(e) => setForm({ ...form, place: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">State *</label>
-              <Input value={form.state} onChange={(e) => setForm({ ...form, state: e.target.value })} className="mt-1" />
-            </div>
-            <div>
-              <label className="text-xs font-semibold">Pincode *</label>
-              <Input value={form.pincode} onChange={(e) => setForm({ ...form, pincode: e.target.value })} className="mt-1" />
-            </div>
+            {step2Fields.map((f) => {
+              const isError = missingFields.has(f.key) && hoveredField !== f.key;
+              return (
+                <div
+                  key={f.key}
+                  onMouseEnter={() => {
+                    if (missingFields.has(f.key)) setHoveredField(f.key);
+                  }}
+                  onMouseLeave={() =>
+                    setHoveredField((prev) => (prev === f.key ? null : prev))
+                  }
+                >
+                  <label
+                    className={`text-xs font-semibold ${
+                      isError ? "text-rose-600 dark:text-rose-400" : ""
+                    }`}
+                  >
+                    {f.label}
+                  </label>
+                  <Input
+                    type={f.type || "text"}
+                    value={form[f.key]}
+                    aria-invalid={isError || undefined}
+                    onFocus={() => clearMissingField(f.key)}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setForm({ ...form, [f.key]: val });
+                      if (val.trim()) clearMissingField(f.key);
+                    }}
+                    className={`mt-1 transition-colors ${
+                      isError
+                        ? "border-rose-500 dark:border-rose-500 ring-2 ring-rose-500/25 bg-rose-50/50 dark:bg-rose-950/20"
+                        : ""
+                    }`}
+                  />
+                  {isError && (
+                    <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 mt-1">
+                      Required field
+                    </p>
+                  )}
+                </div>
+              );
+            })}
           </div>
           <div className="flex justify-between pt-2">
             <Button variant="outline" onClick={() => setStep(1)}>
@@ -493,10 +522,19 @@ function RegistrationWizard() {
             </Button>
             <Button
               onClick={() => {
-                if (!form.fullName || !form.gmail || !form.phone || !form.collegeName || !form.rollNumber || !form.place || !form.state || !form.pincode) {
-                  toast({ type: "error", title: "Required fields missing", description: "Please fill all required (*) fields." });
+                const missing = step2Fields
+                  .filter((f) => f.required && !form[f.key].trim())
+                  .map((f) => f.key);
+                if (missing.length > 0) {
+                  setMissingFields(new Set(missing));
+                  toast({
+                    type: "error",
+                    title: "Required fields missing",
+                    description: "Please fill all highlighted red (*) fields.",
+                  });
                   return;
                 }
+                setMissingFields(new Set());
                 setStep(3);
               }}
             >
