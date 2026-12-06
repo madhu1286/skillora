@@ -4,6 +4,11 @@ import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } fr
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
 import { checkCourseCertificateEligibility, renderCertificatePdfBuffer } from "@/lib/certificates/generator";
 import {
+  buildDefaultModuleQuizQuestions,
+  getCourseCurriculum,
+  saveCourseCurriculum,
+} from "@/lib/courses/curriculum";
+import {
   consumeVerifiedSignupOtp,
   isDisposableEmailDomain,
   issueSignupOtp,
@@ -128,5 +133,145 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(goodCheck.ok).toBe(true);
     expect(await consumeVerifiedSignupOtp(testEmail)).toBe(true);
     expect(await consumeVerifiedSignupOtp(testEmail)).toBe(false);
+  });
+
+  it("persists structured modules, submodules, 10-question quizzes, and enforces >=80% + final assignment rule", async () => {
+    const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE email = 'student@grinditup.edu'`);
+    const created = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-MOD-999', 'Modular Architecture Track', 'modular-architecture-track',
+         'Structured course with text, video, and file submodules plus 10-question quizzes.',
+         '4 Weeks', 'skill_program', 999, FALSE, 'approved', TRUE, $1, $1
+       ) RETURNING id`,
+      [admin!.id]
+    );
+
+    await saveCourseCurriculum(
+      created!.id,
+      {
+        moduleCount: 2,
+        modules: [
+          {
+            title: "Module 1 Foundations",
+            description: "Core concepts",
+            durationMinutes: 45,
+            submodules: [
+              {
+                title: "Topic Reading",
+                lessonType: "reading",
+                textContent: "Detailed topic explanation",
+                durationMinutes: 15,
+              },
+              {
+                title: "Intro Video",
+                lessonType: "video",
+                videoUrl: "https://example.com/video.mp4",
+                textContent: "Video summary description",
+                durationMinutes: 20,
+              },
+            ],
+            quiz: {
+              title: "Module 1 Quiz",
+              passPercentage: 75,
+              durationMinutes: 20,
+              questions: buildDefaultModuleQuizQuestions("Module 1 Foundations"),
+            },
+            assignment: {
+              title: "M1 Assignment",
+              description: "Build M1 task",
+              maxScore: 100,
+            },
+          },
+          {
+            title: "Module 2 Resources",
+            description: "Advanced files",
+            durationMinutes: 45,
+            submodules: [
+              {
+                title: "Architecture PDF",
+                lessonType: "file",
+                fileUrl: "/api/uploads/arch.pdf",
+                textContent: "Read slides",
+                durationMinutes: 15,
+              },
+            ],
+            quiz: {
+              title: "Module 2 Quiz",
+              passPercentage: 75,
+              durationMinutes: 20,
+              questions: buildDefaultModuleQuizQuestions("Module 2 Resources"),
+            },
+            assignment: {
+              title: "M2 Assignment",
+              description: "Build M2 task",
+              maxScore: 100,
+            },
+          },
+        ],
+        finalAssignment: {
+          title: "Final Course Project",
+          description: "Complete capstone after all modules",
+          maxScore: 100,
+        },
+      },
+      admin!.id,
+      true
+    );
+
+    const curriculum = await getCourseCurriculum(created!.id);
+    expect(curriculum).not.toBeNull();
+    expect(curriculum!.moduleCount).toBe(2);
+    expect(curriculum!.modules).toHaveLength(2);
+    expect(curriculum!.modules[0].quiz?.questions).toHaveLength(10);
+    expect(curriculum!.modules[1].submodules[0].fileUrl).toBe("/api/uploads/arch.pdf");
+    expect(curriculum!.finalAssignment?.title).toBe("Final Course Project");
+
+    // Enroll student actively and mark all 3 lessons completed & both quizzes passed, submit only 1 of 2 module assignments (< 80%)
+    await query(
+      `INSERT INTO enrollments (user_id, course_id, status) VALUES ($1, $2, 'active')`,
+      [student!.id, created!.id]
+    );
+    await query(
+      `INSERT INTO lesson_progress (user_id, lesson_id, course_id, completed, completed_at)
+       SELECT $1, l.id, $2, TRUE, NOW()
+       FROM lessons l JOIN course_modules m ON m.id = l.module_id
+       WHERE m.course_id = $2`,
+      [student!.id, created!.id]
+    );
+    await query(
+      `INSERT INTO quiz_attempts (user_id, exam_id, course_id, score_percent, correct_count, total_questions, passed)
+       SELECT $1, id, $2, 90, 9, 10, TRUE FROM main_examinations WHERE course_id = $2`,
+      [student!.id, created!.id]
+    );
+    const m1Assign = curriculum!.modules[0].assignment!;
+    const m2Assign = curriculum!.modules[1].assignment!;
+    const finalAssign = curriculum!.finalAssignment!;
+
+    await query(
+      `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, status)
+       VALUES ($1, $2, $3, 'Done M1', 'submitted')`,
+      [m1Assign.id, student!.id, created!.id]
+    );
+
+    const before80 = await checkCourseCertificateEligibility(student!.id, created!.id);
+    expect(before80.eligible).toBe(false);
+    expect(before80.details.requiredModuleAssignments).toBe(2);
+    expect(before80.reasons.some((r) => r.includes("80%"))).toBe(true);
+    expect(before80.reasons.some((r) => r.includes("final assignment"))).toBe(true);
+
+    // Submit M2 assignment + Final assignment -> now eligible!
+    await query(
+      `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, status)
+       VALUES ($1, $2, $3, 'Done M2', 'submitted'), ($4, $2, $3, 'Final Project', 'submitted')`,
+      [m2Assign.id, student!.id, created!.id, finalAssign.id]
+    );
+
+    const afterComplete = await checkCourseCertificateEligibility(student!.id, created!.id);
+    expect(afterComplete.eligible).toBe(true);
+    expect(afterComplete.reasons).toHaveLength(0);
   });
 });

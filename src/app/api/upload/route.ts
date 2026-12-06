@@ -21,8 +21,21 @@ const VIDEO_TYPES: Record<string, string> = {
   "video/x-m4v": "m4v",
 };
 
+const DOC_TYPES: Record<string, string> = {
+  "application/pdf": "pdf",
+  "text/plain": "txt",
+  "text/csv": "csv",
+  "application/zip": "zip",
+  "application/x-zip-compressed": "zip",
+  "application/msword": "doc",
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+  "application/vnd.ms-powerpoint": "ppt",
+  "application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
+};
+
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
 const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
+const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
 
 export async function POST(req: NextRequest) {
   try {
@@ -38,25 +51,31 @@ export async function POST(req: NextRequest) {
     const vidExt =
       VIDEO_TYPES[file.type] ||
       file.name.toLowerCase().match(/\.(mp4|webm|mov|m4v|ogg)$/)?.[1];
+    const docExt =
+      DOC_TYPES[file.type] ||
+      file.name.toLowerCase().match(/\.(pdf|txt|csv|zip|doc|docx|ppt|pptx)$/)?.[1];
     const isVideo = Boolean(!imgExt && vidExt);
-    const ext = imgExt || vidExt;
+    const isDoc = Boolean(!imgExt && !vidExt && docExt);
+    const ext = imgExt || vidExt || docExt;
 
     if (!ext) {
       return NextResponse.json(
         {
           error:
-            "Unsupported file format. Use PNG, JPG, WEBP, GIF, SVG for images or MP4, WebM, MOV, M4V, OGG for videos.",
+            "Unsupported file format. Upload images, videos (MP4/WebM/MOV), or documents (PDF/DOCX/PPTX/TXT/ZIP).",
         },
         { status: 400 }
       );
     }
 
-    const maxBytes = isVideo ? MAX_VIDEO_BYTES : MAX_IMAGE_BYTES;
+    const maxBytes = isVideo ? MAX_VIDEO_BYTES : isDoc ? MAX_DOC_BYTES : MAX_IMAGE_BYTES;
     if (file.size > maxBytes) {
       return NextResponse.json(
         {
           error: isVideo
             ? "Video size must be 50 MB or smaller."
+            : isDoc
+            ? "File size must be 10 MB or smaller."
             : "Image size must be 4 MB or smaller.",
         },
         { status: 400 }
@@ -86,12 +105,18 @@ export async function POST(req: NextRequest) {
           });
         }
 
-        const folder = isVideo ? "videos" : "images";
+        const folder = isVideo ? "videos" : isDoc ? "files" : "images";
         const storagePath = `${folder}/${fileName}`;
         const { error: upErr } = await supabase.storage
           .from(bucket)
           .upload(storagePath, buffer, {
-            contentType: file.type || (isVideo ? "video/mp4" : "image/png"),
+            contentType:
+              file.type ||
+              (isVideo
+                ? "video/mp4"
+                : isDoc
+                ? "application/octet-stream"
+                : "image/png"),
             upsert: true,
           });
 

@@ -230,6 +230,11 @@ export interface EligibilityResult {
     totalExams: number;
     assignmentsApproved: number;
     totalAssignments: number;
+    moduleAssignmentsAttempted: number;
+    totalModuleAssignments: number;
+    requiredModuleAssignments: number;
+    finalAssignmentsCompleted: number;
+    totalFinalAssignments: number;
     cameraVerified: boolean;
   };
 }
@@ -283,10 +288,21 @@ export async function checkCourseCertificateEligibility(
     );
   }
 
-  const assignStats = await queryOne<{ total: string; approved: string }>(
+  const assignStats = await queryOne<{
+    total: string;
+    approved: string;
+    total_module: string;
+    attempted_module: string;
+    total_final: string;
+    completed_final: string;
+  }>(
     `SELECT
        COUNT(a.id)::text AS total,
-       COUNT(CASE WHEN s.status = 'approved' THEN 1 END)::text AS approved
+       COUNT(CASE WHEN s.status = 'approved' THEN 1 END)::text AS approved,
+       COUNT(CASE WHEN a.module_id IS NOT NULL THEN 1 END)::text AS total_module,
+       COUNT(CASE WHEN a.module_id IS NOT NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS attempted_module,
+       COUNT(CASE WHEN a.module_id IS NULL THEN 1 END)::text AS total_final,
+       COUNT(CASE WHEN a.module_id IS NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS completed_final
      FROM assignments a
      LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = $1
      WHERE a.course_id = $2`,
@@ -295,9 +311,22 @@ export async function checkCourseCertificateEligibility(
 
   const totalAssignments = parseInt(assignStats?.total || "0", 10);
   const assignmentsApproved = parseInt(assignStats?.approved || "0", 10);
-  if (totalAssignments > 0 && assignmentsApproved < totalAssignments) {
+  const totalModuleAssignments = parseInt(assignStats?.total_module || "0", 10);
+  const moduleAssignmentsAttempted = parseInt(assignStats?.attempted_module || "0", 10);
+  const requiredModuleAssignments =
+    totalModuleAssignments > 0 ? Math.ceil(totalModuleAssignments * 0.8) : 0;
+  const totalFinalAssignments = parseInt(assignStats?.total_final || "0", 10);
+  const finalAssignmentsCompleted = parseInt(assignStats?.completed_final || "0", 10);
+
+  if (totalModuleAssignments > 0 && moduleAssignmentsAttempted < requiredModuleAssignments) {
     reasons.push(
-      `Complete and get approval on all course assignments (${assignmentsApproved}/${totalAssignments} approved).`
+      `Attempt at least 80% of module assignments (${moduleAssignmentsAttempted}/${totalModuleAssignments} attempted; need ${requiredModuleAssignments}).`
+    );
+  }
+
+  if (totalFinalAssignments > 0 && finalAssignmentsCompleted < totalFinalAssignments) {
+    reasons.push(
+      `Complete the final assignment after all modules (${finalAssignmentsCompleted}/${totalFinalAssignments} submitted).`
     );
   }
 
@@ -332,6 +361,11 @@ export async function checkCourseCertificateEligibility(
       totalExams,
       assignmentsApproved,
       totalAssignments,
+      moduleAssignmentsAttempted,
+      totalModuleAssignments,
+      requiredModuleAssignments,
+      finalAssignmentsCompleted,
+      totalFinalAssignments,
       cameraVerified,
     },
   };

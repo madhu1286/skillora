@@ -265,8 +265,11 @@ function RegistrationWizard() {
     toast({
       type: "success",
       title: "Enrollment Confirmed!",
-      description: `Receipt ${data.receiptNumber} verified.`,
+      description: `Receipt ${data.receiptNumber} verified. Opening your course modules...`,
     });
+    setTimeout(() => {
+      router.push(`/student/courses/${data.courseSlug}`);
+    }, 1000);
   };
 
   const handleVerifyPayment = async (outcome: "paid" | "failed" | "pending") => {
@@ -704,6 +707,9 @@ function RegistrationWizard() {
           <p className="text-sm text-slate-600 dark:text-slate-400">
             Receipt <code className="font-mono font-bold">{verifiedReceipt.receiptNumber}</code>{" "}
             • Transaction <code className="font-mono font-bold">{verifiedReceipt.transactionRef}</code>
+          </p>
+          <p className="text-xs text-brand-primary font-semibold">
+            Taking you to your course modules &amp; submodules now...
           </p>
           <div className="flex flex-wrap justify-center gap-3">
             <Link href={`/student/courses/${verifiedReceipt.courseSlug}`}>

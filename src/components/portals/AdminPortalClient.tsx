@@ -14,6 +14,7 @@ import {
   FileBadge2,
   FileText,
   Globe,
+  Layers,
   LayoutDashboard,
   Mail,
   Palette,
@@ -38,6 +39,12 @@ import { PortalShell, type PortalNavItem } from "@/components/layouts/PortalShel
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ImageUploader } from "@/components/ui/image-uploader";
+import {
+  CourseCurriculumBuilder,
+  createInitialCurriculumState,
+  serializeCurriculumPayload,
+  type CurriculumState,
+} from "@/components/portals/CourseCurriculumBuilder";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
@@ -269,6 +276,16 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     feeAmount: "2999",
     instructorId: "",
   });
+  const [newCourseCurriculum, setNewCourseCurriculum] = useState<CurriculumState>(
+    createInitialCurriculumState
+  );
+  const [editingCurriculum, setEditingCurriculum] = useState<{
+    courseId: string;
+    title: string;
+    loading: boolean;
+    saving: boolean;
+    state: CurriculumState;
+  } | null>(null);
   const [newCollege, setNewCollege] = useState({
     collegeName: "",
     city: "",
@@ -968,6 +985,10 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     className="mt-1"
                   />
                 </div>
+                <CourseCurriculumBuilder
+                  value={newCourseCurriculum}
+                  onChange={setNewCourseCurriculum}
+                />
                 <div className="flex flex-wrap gap-2">
                   <Button
                     onClick={async () => {
@@ -980,10 +1001,11 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           instructorId: newCourse.instructorId || null,
                           skillsCovered: ["Industry Lab", "Verified Exam"],
                           learningOutcomes: ["Master core curriculum"],
+                          ...serializeCurriculumPayload(newCourseCurriculum),
                         },
                         "Course Created"
                       );
-                      if (ok)
+                      if (ok) {
                         setNewCourse({
                           courseCode: "",
                           title: "",
@@ -993,6 +1015,8 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           feeAmount: "2999",
                           instructorId: "",
                         });
+                        setNewCourseCurriculum(createInitialCurriculumState());
+                      }
                     }}
                   >
                     Create & Publish Course
@@ -1108,6 +1132,140 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           </Button>
                         </>
                       )}
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={async () => {
+                          setEditingCurriculum({
+                            courseId: c.id,
+                            title: c.title,
+                            loading: true,
+                            saving: false,
+                            state: createInitialCurriculumState(),
+                          });
+                          try {
+                            const res = await fetch(`/api/admin/curriculum?courseId=${c.id}`);
+                            const json = await res.json();
+                            if (!res.ok) {
+                              toast({
+                                title: "Failed to load modules",
+                                description: json.error,
+                                type: "error",
+                              });
+                              setEditingCurriculum(null);
+                              return;
+                            }
+                            const cur = json.curriculum;
+                            setEditingCurriculum({
+                              courseId: c.id,
+                              title: c.title,
+                              loading: false,
+                              saving: false,
+                              state: {
+                                moduleCount: cur.moduleCount || cur.modules?.length || 0,
+                                modules: (cur.modules || []).map(
+                                  (m: {
+                                    id?: string;
+                                    title: string;
+                                    description?: string;
+                                    durationMinutes?: number;
+                                    submodules?: Array<{
+                                      id?: string;
+                                      title: string;
+                                      lessonType?: "reading" | "video" | "file";
+                                      textContent?: string;
+                                      videoUrl?: string;
+                                      fileUrl?: string;
+                                      durationMinutes?: number;
+                                    }>;
+                                    quiz?: {
+                                      id?: string;
+                                      title?: string;
+                                      description?: string;
+                                      passPercentage?: number;
+                                      durationMinutes?: number;
+                                      questions?: Array<{
+                                        id?: string;
+                                        questionText: string;
+                                        options: [string, string, string, string];
+                                        correctOptionIndex: number;
+                                        explanation?: string;
+                                        difficulty?: "easy" | "medium" | "hard";
+                                      }>;
+                                    } | null;
+                                    assignment?: {
+                                      id?: string;
+                                      title: string;
+                                      description: string;
+                                      attachmentUrl?: string;
+                                      maxScore?: number;
+                                    } | null;
+                                  }) => ({
+                                    id: m.id,
+                                    title: m.title,
+                                    description: m.description || "",
+                                    durationMinutes: m.durationMinutes || 45,
+                                    submodules: (m.submodules || []).map((s) => ({
+                                      id: s.id,
+                                      title: s.title,
+                                      lessonType: s.lessonType || "reading",
+                                      textContent: s.textContent || "",
+                                      videoUrl: s.videoUrl || "",
+                                      fileUrl: s.fileUrl || "",
+                                      durationMinutes: s.durationMinutes || 15,
+                                    })),
+                                    quiz: {
+                                      id: m.quiz?.id,
+                                      title: m.quiz?.title || `${m.title} Quiz (10 Questions)`,
+                                      description: m.quiz?.description || "",
+                                      passPercentage: m.quiz?.passPercentage || 75,
+                                      durationMinutes: m.quiz?.durationMinutes || 20,
+                                      questions: (m.quiz?.questions || []).map((q) => ({
+                                        id: q.id,
+                                        questionText: q.questionText,
+                                        options: q.options,
+                                        correctOptionIndex: q.correctOptionIndex,
+                                        explanation: q.explanation || "",
+                                        difficulty: q.difficulty || "medium",
+                                      })),
+                                    },
+                                    assignmentEnabled: Boolean(m.assignment),
+                                    assignment: m.assignment
+                                      ? {
+                                          id: m.assignment.id,
+                                          title: m.assignment.title,
+                                          description: m.assignment.description,
+                                          attachmentUrl: m.assignment.attachmentUrl || "",
+                                          maxScore: m.assignment.maxScore || 100,
+                                        }
+                                      : {
+                                          title: `${m.title} Practice Assignment`,
+                                          description: `Submit your deliverable for ${m.title}.`,
+                                          attachmentUrl: "",
+                                          maxScore: 100,
+                                        },
+                                  })
+                                ),
+                                finalAssignmentEnabled: Boolean(cur.finalAssignment),
+                                finalAssignment: cur.finalAssignment
+                                  ? {
+                                      id: cur.finalAssignment.id,
+                                      title: cur.finalAssignment.title,
+                                      description: cur.finalAssignment.description,
+                                      attachmentUrl: cur.finalAssignment.attachmentUrl || "",
+                                      maxScore: cur.finalAssignment.maxScore || 100,
+                                    }
+                                  : createInitialCurriculumState().finalAssignment,
+                              },
+                            });
+                          } catch {
+                            toast({ title: "Network error", type: "error" });
+                            setEditingCurriculum(null);
+                          }
+                        }}
+                      >
+                        <Layers className="h-3.5 w-3.5" /> Modules &amp; Content
+                      </Button>
                       <Button
                         size="sm"
                         variant="outline"
@@ -2206,6 +2364,75 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                 </Button>
               </div>
             )}
+          </Card>
+        </div>
+      )}
+      {editingCurriculum && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/75 backdrop-blur-sm"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Edit Course Modules and Content"
+        >
+          <Card className="w-full max-w-4xl max-h-[90vh] flex flex-col overflow-hidden shadow-2xl">
+            <div className="flex items-center justify-between gap-3 p-5 border-b border-[var(--border)]">
+              <div>
+                <Badge variant="purple">Course Curriculum Builder</Badge>
+                <h3 className="text-lg font-bold mt-1">{editingCurriculum.title}</h3>
+              </div>
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditingCurriculum(null)}
+              >
+                Close
+              </Button>
+            </div>
+            <div className="p-5 overflow-y-auto flex-1">
+              {editingCurriculum.loading ? (
+                <LoadingState label="Loading course modules..." />
+              ) : (
+                <CourseCurriculumBuilder
+                  value={editingCurriculum.state}
+                  onChange={(next) =>
+                    setEditingCurriculum((prev) => (prev ? { ...prev, state: next } : null))
+                  }
+                />
+              )}
+            </div>
+            <div className="flex items-center justify-end gap-2 p-4 border-t border-[var(--border)]">
+              <Button
+                size="sm"
+                variant="outline"
+                onClick={() => setEditingCurriculum(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                size="sm"
+                disabled={editingCurriculum.loading || editingCurriculum.saving}
+                onClick={async () => {
+                  if (!editingCurriculum) return;
+                  setEditingCurriculum((prev) => (prev ? { ...prev, saving: true } : null));
+                  const ok = await runAction(
+                    "/api/admin/curriculum",
+                    "PUT",
+                    {
+                      courseId: editingCurriculum.courseId,
+                      ...serializeCurriculumPayload(editingCurriculum.state),
+                    },
+                    "Course Modules Updated"
+                  );
+                  if (ok) {
+                    setEditingCurriculum(null);
+                  } else {
+                    setEditingCurriculum((prev) => (prev ? { ...prev, saving: false } : null));
+                  }
+                }}
+              >
+                {editingCurriculum.saving ? "Saving..." : "Save Modules & Curriculum"}
+              </Button>
+            </div>
           </Card>
         </div>
       )}

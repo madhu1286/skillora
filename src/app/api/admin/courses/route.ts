@@ -6,6 +6,10 @@ import { logAudit } from "@/lib/audit";
 import { sendEmail, createNotification } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
 import { revalidatePublicPages } from "@/lib/cache";
+import {
+  curriculumPayloadSchema,
+  saveCourseCurriculum,
+} from "@/lib/courses/curriculum";
 
 const createCourseSchema = z.object({
   courseCode: z.string().min(3, "Course code must be at least 3 characters"),
@@ -21,7 +25,7 @@ const createCourseSchema = z.object({
   cameraVerificationRequired: z.boolean().default(true),
   requiresAdminCertApproval: z.boolean().default(false),
   autoPublish: z.boolean().default(true),
-});
+}).merge(curriculumPayloadSchema);
 
 export async function POST(req: NextRequest) {
   try {
@@ -37,17 +41,18 @@ export async function POST(req: NextRequest) {
 
     const d = parsed.data;
     const slug = `${slugify(d.title)}-${Date.now().toString(36).slice(-4)}`;
+    const moduleCount = Math.max(d.moduleCount ?? 0, d.modules.length);
     const row = await queryOne<{ id: string }>(
       `INSERT INTO courses (
-        course_code, title, slug, description, category_id, duration, course_type,
+        course_code, title, slug, description, category_id, duration, module_count, course_type,
         fee_amount, instructor_id, skills_covered, learning_outcomes,
         camera_verification_required, requires_admin_cert_approval,
         status, is_published, created_by, approved_by
       ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10::jsonb, $11::jsonb,
-        $12, $13,
-        $14, $15, $16, $16
+        $1, $2, $3, $4, $5, $6, $7, $8,
+        $9, $10, $11::jsonb, $12::jsonb,
+        $13, $14,
+        $15, $16, $17, $17
       ) RETURNING id`,
       [
         d.courseCode.toUpperCase(),
@@ -56,6 +61,7 @@ export async function POST(req: NextRequest) {
         d.description,
         d.categoryId ?? null,
         d.duration,
+        moduleCount,
         d.courseType,
         d.feeAmount,
         d.instructorId ?? null,
@@ -68,6 +74,19 @@ export async function POST(req: NextRequest) {
         admin.id,
       ]
     );
+
+    if (d.modules.length > 0 || d.finalAssignment || moduleCount > 0) {
+      await saveCourseCurriculum(
+        row!.id,
+        {
+          moduleCount,
+          modules: d.modules,
+          finalAssignment: d.finalAssignment ?? null,
+        },
+        admin.id,
+        false
+      );
+    }
 
     await logAudit({
       actorId: admin.id,

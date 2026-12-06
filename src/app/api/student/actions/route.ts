@@ -44,7 +44,22 @@ export async function POST(req: NextRequest) {
         });
       }
 
-      return NextResponse.json({ message: "Assignment submitted for review!" });
+      const eligibility = await checkCourseCertificateEligibility(user.id, courseId);
+      if (eligibility.eligible) {
+        await query(
+          `UPDATE enrollments
+           SET status = 'completed', completed_at = COALESCE(completed_at, NOW()), progress_percent = 100, updated_at = NOW()
+           WHERE user_id = $1 AND course_id = $2`,
+          [user.id, courseId]
+        );
+      }
+
+      return NextResponse.json({
+        message: eligibility.eligible
+          ? "Assignment submitted! All course requirements complete."
+          : "Assignment submitted!",
+        eligibility,
+      });
     }
 
     if (action === "claim_certificate") {

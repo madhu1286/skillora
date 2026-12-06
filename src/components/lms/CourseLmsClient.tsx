@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   ArrowLeft,
+  ArrowRight,
   Award,
   BookOpen,
   Camera,
@@ -13,12 +14,14 @@ import {
   Download,
   FileText,
   HelpCircle,
+  Lock,
   LogOut,
   MessageSquare,
   PlayCircle,
   ShieldCheck,
   Star,
   Timer,
+  Video,
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -53,6 +56,7 @@ interface LmsPayload {
     title: string;
     lesson_type: string;
     video_url: string | null;
+    file_url: string | null;
     text_content: string | null;
     practical_example: string | null;
     duration_minutes: number;
@@ -149,6 +153,11 @@ interface LmsPayload {
       totalExams: number;
       assignmentsApproved: number;
       totalAssignments: number;
+      moduleAssignmentsAttempted?: number;
+      totalModuleAssignments?: number;
+      requiredModuleAssignments?: number;
+      finalAssignmentsCompleted?: number;
+      totalFinalAssignments?: number;
       cameraVerified: boolean;
     };
   };
@@ -161,6 +170,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeModuleIdx, setActiveModuleIdx] = useState(0);
+  const [activeSubmoduleIdx, setActiveSubmoduleIdx] = useState(0);
   const [subTab, setSubTab] = useState<
     "learn" | "practice" | "exam" | "assignments" | "forum" | "certificate"
   >("learn");
@@ -302,7 +312,13 @@ export function CourseLmsClient({ slug }: { slug: string }) {
       }
     }
 
-    const qCopy = [...(exam.questions || [])].sort(() => Math.random() - 0.5);
+    const validQuestions = (exam.questions || []).filter((q) => q && q.id);
+    if (validQuestions.length === 0) {
+      toast({ type: "error", title: "Quiz Unavailable", description: "This quiz has no questions configured yet." });
+      return;
+    }
+
+    const qCopy = [...validQuestions].sort(() => Math.random() - 0.5);
     const prepared = qCopy.map((q) => ({
       id: q.id,
       question_text: q.question_text,
@@ -362,14 +378,77 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
   const activeMod = data.modules[activeModuleIdx];
   const modLessons = data.lessons.filter((l) => l.module_id === activeMod?.id);
+  const safeSubIdx =
+    modLessons.length > 0 ? Math.min(activeSubmoduleIdx, modLessons.length - 1) : 0;
+  const activeLesson = modLessons[safeSubIdx] ?? null;
   const modMaterials = data.materials.filter((m) => m.module_id === activeMod?.id);
   const modPractice = data.practiceQuestions.filter((p) => p.module_id === activeMod?.id);
+  const modOwnExams = data.examinations.filter((e) => e.module_id === activeMod?.id && !e.is_final_exam);
   const modExams = data.examinations.filter(
     (e) => e.module_id === activeMod?.id || (e.is_final_exam && activeModuleIdx === data.modules.length - 1)
   );
   const completedLessonIds = new Set(
     data.lessonProgress.filter((p) => p.completed).map((p) => p.lesson_id)
   );
+
+  const isModuleSubmodulesComplete = (moduleId: string) => {
+    const items = data.lessons.filter((l) => l.module_id === moduleId);
+    return items.length === 0 || items.every((l) => completedLessonIds.has(l.id));
+  };
+
+  const moduleAssignments = data.assignments.filter((a) => a.module_id !== null);
+  const finalAssignments = data.assignments.filter((a) => a.module_id === null);
+
+  const completeSubmoduleAndAdvance = async (lessonId: string) => {
+    if (!completedLessonIds.has(lessonId)) {
+      await fetch("/api/student/lessons/complete", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          lessonId,
+          courseId: data.course.id,
+          completed: true,
+        }),
+      });
+      toast({ type: "success", title: "Submodule Completed (+15 pts)" });
+    }
+    await loadCourse();
+
+    if (safeSubIdx + 1 < modLessons.length) {
+      setActiveSubmoduleIdx(safeSubIdx + 1);
+      return;
+    }
+
+    if (modOwnExams.length > 0) {
+      setSubTab("exam");
+      toast({
+        type: "info",
+        title: "Module Submodules Finished",
+        description: `Proceed to the ${activeMod?.title} Quiz (10 questions).`,
+      });
+      return;
+    }
+
+    if (activeModuleIdx + 1 < data.modules.length) {
+      setActiveModuleIdx(activeModuleIdx + 1);
+      setActiveSubmoduleIdx(0);
+      setSubTab("learn");
+      toast({
+        type: "success",
+        title: `Moving to Module ${activeModuleIdx + 2}`,
+      });
+      return;
+    }
+
+    if (finalAssignments.length > 0) {
+      setSubTab("assignments");
+      toast({
+        type: "info",
+        title: "All Modules Finished",
+        description: "Complete the Final Assignment to finish the course!",
+      });
+    }
+  };
 
   return (
     <div className="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
@@ -405,37 +484,181 @@ export function CourseLmsClient({ slug }: { slug: string }) {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Module Sidebar */}
-        <aside className="lg:col-span-3 space-y-2">
+        {/* Module & Submodule Sidebar */}
+        <aside className="lg:col-span-3 space-y-3">
           <Card className="p-4 space-y-2">
-            <p className="text-xs font-bold uppercase text-slate-500 px-2">Course Modules</p>
-            {data.modules.map((m, idx) => (
+            <p className="text-xs font-bold uppercase text-slate-500 px-2">
+              Course Modules ({data.modules.length})
+            </p>
+            {data.modules.map((m, idx) => {
+              const mLessons = data.lessons.filter((l) => l.module_id === m.id);
+              const mDone = mLessons.filter((l) => completedLessonIds.has(l.id)).length;
+              const mQuiz = data.examinations.find((e) => e.module_id === m.id && !e.is_final_exam);
+              const mQuizPassed = mQuiz
+                ? data.attempts.some((a) => a.exam_id === mQuiz.id && a.passed)
+                : false;
+              const mAssign = data.assignments.find((a) => a.module_id === m.id);
+              const mAssignDone = mAssign
+                ? data.submissions.some((s) => s.assignment_id === mAssign.id && s.status !== "rejected")
+                : false;
+              const isSelected = idx === activeModuleIdx;
+
+              return (
+                <div key={m.id} className="space-y-1">
+                  <button
+                    onClick={() => {
+                      setActiveModuleIdx(idx);
+                      setActiveSubmoduleIdx(0);
+                      setSubTab("learn");
+                      setPracticeResult(null);
+                      setExamOutcome(null);
+                    }}
+                    className={`w-full text-left rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                      isSelected
+                        ? "bg-violet-600 text-white"
+                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <span className="h-6 w-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
+                        {m.module_order}
+                      </span>
+                      <span className="truncate">{m.title}</span>
+                    </div>
+                    <span className="text-[10px] opacity-80 shrink-0">
+                      {mDone}/{mLessons.length}
+                    </span>
+                  </button>
+
+                  {isSelected && (
+                    <div className="pl-3 ml-3 border-l-2 border-violet-300 dark:border-violet-800 space-y-1 py-1">
+                      {mLessons.map((sub, sIdx) => {
+                        const subDone = completedLessonIds.has(sub.id);
+                        const isActiveSub = subTab === "learn" && sIdx === safeSubIdx;
+                        return (
+                          <button
+                            key={sub.id}
+                            onClick={() => {
+                              setActiveModuleIdx(idx);
+                              setActiveSubmoduleIdx(sIdx);
+                              setSubTab("learn");
+                            }}
+                            className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                              isActiveSub
+                                ? "bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200 font-bold"
+                                : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                            }`}
+                          >
+                            <span className="flex items-center gap-1.5 truncate">
+                              {sub.lesson_type === "video" ? (
+                                <Video className="h-3 w-3 shrink-0" />
+                              ) : sub.lesson_type === "file" ? (
+                                <Download className="h-3 w-3 shrink-0" />
+                              ) : (
+                                <FileText className="h-3 w-3 shrink-0" />
+                              )}
+                              <span className="truncate">{sub.title}</span>
+                            </span>
+                            {subDone && (
+                              <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                            )}
+                          </button>
+                        );
+                      })}
+
+                      {mQuiz && (
+                        <button
+                          onClick={() => {
+                            setActiveModuleIdx(idx);
+                            setSubTab("exam");
+                          }}
+                          className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                            subTab === "exam"
+                              ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold"
+                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            {isModuleSubmodulesComplete(m.id) ? (
+                              <Timer className="h-3 w-3 shrink-0" />
+                            ) : (
+                              <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                            )}
+                            <span>Module Quiz (10 Qs)</span>
+                          </span>
+                          {mQuizPassed && (
+                            <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                          )}
+                        </button>
+                      )}
+
+                      {mAssign && (
+                        <button
+                          onClick={() => {
+                            setActiveModuleIdx(idx);
+                            setSubTab("assignments");
+                          }}
+                          className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                            subTab === "assignments"
+                              ? "bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 font-bold"
+                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                          }`}
+                        >
+                          <span className="flex items-center gap-1.5 truncate">
+                            <FileText className="h-3 w-3 shrink-0" />
+                            <span>Module Assignment</span>
+                          </span>
+                          {mAssignDone && (
+                            <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                          )}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+
+            {finalAssignments.length > 0 && (
               <button
-                key={m.id}
-                onClick={() => {
-                  setActiveModuleIdx(idx);
-                  setPracticeResult(null);
-                  setExamOutcome(null);
-                }}
-                className={`w-full text-left rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center gap-2.5 cursor-pointer ${
-                  idx === activeModuleIdx
-                    ? "bg-violet-600 text-white"
-                    : "hover:bg-slate-100 dark:hover:bg-slate-800"
+                onClick={() => setSubTab("assignments")}
+                className={`w-full mt-2 text-left rounded-xl px-3 py-2.5 text-xs font-bold flex items-center justify-between gap-2 border cursor-pointer ${
+                  subTab === "assignments"
+                    ? "border-cyan-500 bg-cyan-50 dark:bg-cyan-950/40 text-cyan-800 dark:text-cyan-200"
+                    : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
-                <span className="h-6 w-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                  {m.module_order}
+                <span className="flex items-center gap-2">
+                  <Award className="h-4 w-4 text-cyan-500 shrink-0" />
+                  <span>Final Course Assignment</span>
                 </span>
-                <span className="truncate">{m.title}</span>
+                {(data.eligibility.details.finalAssignmentsCompleted ?? 0) >=
+                  (data.eligibility.details.totalFinalAssignments ?? 1) && (
+                  <CheckCircle2 className="h-4 w-4 text-emerald-500 shrink-0" />
+                )}
               </button>
-            ))}
+            )}
           </Card>
 
           <Card className="p-4 space-y-2 text-xs">
             <p className="font-bold">Completion Checklist</p>
-            <p>Lessons: {data.eligibility.details.lessonsCompleted}/{data.eligibility.details.totalLessons}</p>
-            <p>Exams (&ge;75%): {data.eligibility.details.examsPassed}/{data.eligibility.details.totalExams}</p>
-            <p>Assignments: {data.eligibility.details.assignmentsApproved}/{data.eligibility.details.totalAssignments}</p>
+            <p>
+              Submodules: {data.eligibility.details.lessonsCompleted}/
+              {data.eligibility.details.totalLessons}
+            </p>
+            <p>
+              Module Quizzes (&ge;75%): {data.eligibility.details.examsPassed}/
+              {data.eligibility.details.totalExams}
+            </p>
+            <p>
+              Module Assignments (&ge;80%):{" "}
+              {data.eligibility.details.moduleAssignmentsAttempted ?? 0}/
+              {data.eligibility.details.totalModuleAssignments ?? 0}
+            </p>
+            <p>
+              Final Assignment: {data.eligibility.details.finalAssignmentsCompleted ?? 0}/
+              {data.eligibility.details.totalFinalAssignments ?? 0}
+            </p>
           </Card>
         </aside>
 
@@ -466,110 +689,230 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             ))}
           </div>
 
-          {/* 1. LECTURES & MATERIALS */}
+          {/* 1. SUBMODULES PLAYER (TEXT / VIDEO / FILE) */}
           {subTab === "learn" && activeMod && (
             <div className="space-y-5">
               <Card className="p-6 space-y-3">
-                <Badge variant="purple">Module {activeMod.module_order}</Badge>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <Badge variant="purple">Module {activeMod.module_order}</Badge>
+                  <span className="text-xs text-slate-500">
+                    {modLessons.filter((l) => completedLessonIds.has(l.id)).length} /{" "}
+                    {modLessons.length} Submodules Completed
+                  </span>
+                </div>
                 <h2 className="text-2xl font-extrabold">{activeMod.title}</h2>
                 <p className="text-sm text-slate-600 dark:text-slate-400">
                   {activeMod.introduction || activeMod.description}
                 </p>
-                {activeMod.learning_objectives?.length > 0 && (
-                  <div className="pt-2">
-                    <p className="text-xs font-bold uppercase text-slate-400 mb-1.5">
-                      Learning Objectives
-                    </p>
-                    <ul className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-xs">
-                      {activeMod.learning_objectives.map((o) => (
-                        <li key={o} className="flex items-center gap-1.5">
-                          <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-                          <span>{o}</span>
-                        </li>
-                      ))}
-                    </ul>
+
+                {modLessons.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 pt-2">
+                    {modLessons.map((sub, sIdx) => {
+                      const done = completedLessonIds.has(sub.id);
+                      const active = sIdx === safeSubIdx;
+                      return (
+                        <button
+                          key={sub.id}
+                          onClick={() => setActiveSubmoduleIdx(sIdx)}
+                          className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer border ${
+                            active
+                              ? "border-violet-600 bg-violet-600 text-white"
+                              : done
+                                ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
+                                : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
+                          }`}
+                        >
+                          {done && <CheckCircle2 className="h-3 w-3" />}
+                          <span>
+                            {activeMod.module_order}.{sIdx + 1} {sub.title}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 )}
               </Card>
 
-              {modLessons.map((lesson) => {
-                const done = completedLessonIds.has(lesson.id);
-                return (
-                  <Card key={lesson.id} className="p-6 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div>
-                        <Badge variant="cyan">{lesson.lesson_type.toUpperCase()}</Badge>
-                        <h3 className="text-lg font-bold mt-1">{lesson.title}</h3>
-                      </div>
-                      <Button
-                        size="sm"
-                        variant={done ? "outline" : "primary"}
-                        onClick={async () => {
-                          await fetch("/api/student/lessons/complete", {
-                            method: "POST",
-                            headers: { "Content-Type": "application/json" },
-                            body: JSON.stringify({
-                              lessonId: lesson.id,
-                              courseId: data.course.id,
-                              completed: !done,
-                            }),
-                          });
-                          toast({ type: "success", title: done ? "Marked Incomplete" : "Lesson Completed (+15 pts)" });
-                          await loadCourse();
-                        }}
-                      >
-                        <CheckCircle2 className="h-4 w-4" />
-                        {done ? "Completed" : "Mark Complete"}
-                      </Button>
+              {activeLesson ? (
+                <Card className="p-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-4">
+                    <div>
+                      <Badge variant="cyan">
+                        {activeLesson.lesson_type === "video"
+                          ? "VIDEO SUBMODULE"
+                          : activeLesson.lesson_type === "file"
+                            ? "FILE RESOURCE"
+                            : "TEXT TOPIC"}
+                      </Badge>
+                      <h3 className="text-xl font-extrabold mt-2">{activeLesson.title}</h3>
                     </div>
+                    <span className="text-xs text-slate-500">
+                      Submodule {safeSubIdx + 1} of {modLessons.length} &bull;{" "}
+                      {activeLesson.duration_minutes} mins
+                    </span>
+                  </div>
 
-                    {lesson.video_url && (
-                      isDirectVideoUrl(lesson.video_url) ? (
-                        <video
-                          controls
-                          preload="metadata"
-                          src={lesson.video_url}
-                          className="w-full rounded-xl bg-black max-h-80"
-                        />
-                      ) : (
-                        <div className="space-y-2">
+                  {/* VIDEO SUBMODULE */}
+                  {activeLesson.lesson_type === "video" && (
+                    <div className="space-y-4">
+                      {activeLesson.video_url &&
+                        (isDirectVideoUrl(activeLesson.video_url) ? (
                           <video
+                            key={activeLesson.id}
                             controls
                             preload="metadata"
-                            src={lesson.video_url}
-                            className="w-full rounded-xl bg-black max-h-72"
+                            src={activeLesson.video_url}
+                            onEnded={() => completeSubmoduleAndAdvance(activeLesson.id)}
+                            className="w-full rounded-xl bg-black max-h-96"
                           />
+                        ) : (
+                          <div className="space-y-2">
+                            <video
+                              key={activeLesson.id}
+                              controls
+                              preload="metadata"
+                              src={activeLesson.video_url}
+                              onEnded={() => completeSubmoduleAndAdvance(activeLesson.id)}
+                              className="w-full rounded-xl bg-black max-h-80"
+                            />
+                            <a
+                              href={activeLesson.video_url}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-cyan-400 hover:underline"
+                            >
+                              <PlayCircle className="h-4 w-4" />
+                              Open External Video Link
+                            </a>
+                          </div>
+                        ))}
+                      {activeLesson.text_content && (
+                        <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 p-4 border border-slate-200 dark:border-slate-800">
+                          <p className="text-xs font-bold uppercase text-slate-500 mb-1.5">
+                            Video Description
+                          </p>
+                          <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                            {activeLesson.text_content}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* FILE SUBMODULE */}
+                  {activeLesson.lesson_type === "file" && (
+                    <div className="space-y-4">
+                      {activeLesson.file_url && (
+                        <div className="space-y-3">
+                          {/\.pdf(\?.*)?$/i.test(activeLesson.file_url) && (
+                            <iframe
+                              src={activeLesson.file_url}
+                              title={activeLesson.title}
+                              className="w-full h-96 rounded-xl border border-slate-200 dark:border-slate-800 bg-white"
+                            />
+                          )}
                           <a
-                            href={lesson.video_url}
+                            href={activeLesson.file_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-cyan-400 hover:underline"
+                            className="inline-flex items-center gap-2 rounded-xl border border-cyan-300 dark:border-cyan-800 bg-cyan-50 dark:bg-cyan-950/30 px-4 py-2.5 text-sm font-semibold text-cyan-800 dark:text-cyan-200 hover:opacity-90"
                           >
-                            <PlayCircle className="h-4 w-4" />
-                            Open Video / Live Session Link
+                            <Download className="h-4 w-4" />
+                            Open / Download File
                           </a>
                         </div>
-                      )
+                      )}
+                      {activeLesson.text_content && (
+                        <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 p-4 border border-slate-200 dark:border-slate-800">
+                          <p className="text-xs font-bold uppercase text-slate-500 mb-1.5">
+                            Topic Notes
+                          </p>
+                          <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line leading-relaxed">
+                            {activeLesson.text_content}
+                          </p>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* TEXT / READING SUBMODULE */}
+                  {activeLesson.lesson_type !== "video" &&
+                    activeLesson.lesson_type !== "file" && (
+                      <div className="space-y-4">
+                        {activeLesson.text_content && (
+                          <div className="rounded-xl bg-slate-50 dark:bg-slate-900/60 p-5 border border-slate-200 dark:border-slate-800">
+                            <p className="text-sm sm:text-base text-slate-800 dark:text-slate-200 whitespace-pre-line leading-relaxed">
+                              {activeLesson.text_content}
+                            </p>
+                          </div>
+                        )}
+                        {activeLesson.practical_example && (
+                          <pre className="rounded-xl bg-slate-900 text-cyan-300 p-4 text-xs overflow-x-auto font-mono">
+                            {activeLesson.practical_example}
+                          </pre>
+                        )}
+                      </div>
                     )}
-                    {lesson.text_content && (
-                      <p className="text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
-                        {lesson.text_content}
-                      </p>
-                    )}
-                    {lesson.practical_example && (
-                      <pre className="rounded-xl bg-slate-900 text-cyan-300 p-4 text-xs overflow-x-auto font-mono">
-                        {lesson.practical_example}
-                      </pre>
-                    )}
-                  </Card>
-                );
-              })}
+
+                  {/* Bottom navigation button */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-200 dark:border-slate-800">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      disabled={safeSubIdx === 0 && activeModuleIdx === 0}
+                      onClick={() => {
+                        if (safeSubIdx > 0) {
+                          setActiveSubmoduleIdx(safeSubIdx - 1);
+                        } else if (activeModuleIdx > 0) {
+                          setActiveModuleIdx(activeModuleIdx - 1);
+                          setActiveSubmoduleIdx(0);
+                        }
+                      }}
+                    >
+                      <ArrowLeft className="h-4 w-4" /> Previous
+                    </Button>
+
+                    <Button
+                      size="md"
+                      onClick={() => completeSubmoduleAndAdvance(activeLesson.id)}
+                    >
+                      {safeSubIdx + 1 < modLessons.length ? (
+                        <>
+                          {activeLesson.lesson_type === "video"
+                            ? "Complete Video & Next Submodule"
+                            : "Next Submodule"}
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      ) : modOwnExams.length > 0 ? (
+                        <>
+                          Complete Module &amp; Start 10-Q Quiz
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      ) : activeModuleIdx + 1 < data.modules.length ? (
+                        <>
+                          Complete &amp; Go to Next Module
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      ) : (
+                        <>
+                          Complete &amp; Go to Final Assignment
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      )}
+                    </Button>
+                  </div>
+                </Card>
+              ) : (
+                <Card className="p-6 text-sm text-slate-500">
+                  No submodules have been added to this module yet.
+                </Card>
+              )}
 
               {modMaterials.length > 0 && (
                 <Card className="p-6 space-y-3">
                   <h3 className="font-bold flex items-center gap-2">
                     <BookOpen className="h-4 w-4 text-violet-600" />
-                    PDF Notes & Study Materials
+                    Additional Study Materials
                   </h3>
                   {modMaterials.map((mat) => (
                     <a
@@ -712,23 +1055,35 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                   )}
 
                   {modExams.map((ex) => {
+                    const validQs = (ex.questions || []).filter((q) => q && q.id);
                     const myAttempts = data.attempts.filter((a) => a.exam_id === ex.id);
                     const passed = myAttempts.some((a) => a.passed);
+                    const prereqSubmodulesDone =
+                      !ex.module_id || isModuleSubmodulesComplete(ex.module_id);
                     return (
                       <Card key={ex.id} className="p-6 space-y-4">
                         <div className="flex flex-wrap items-center justify-between gap-2">
                           <div>
                             <Badge variant={ex.camera_required ? "purple" : "cyan"}>
-                              {ex.camera_required ? "Camera-Verified Final Exam" : "Evaluated Module Exam"}
+                              {ex.camera_required ? "Camera-Verified Final Exam" : "Evaluated Module Quiz"}
                             </Badge>
                             <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
                             <p className="text-xs text-slate-500 mt-1">
-                              {ex.questions.length} randomized questions • {ex.duration_minutes} min timer •{" "}
-                              <strong>75% required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
+                              {validQs.length} randomized questions • {ex.duration_minutes} min timer •{" "}
+                              <strong>{ex.pass_percentage || "75"}% required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
                             </p>
                           </div>
                           {passed && <Badge variant="success">PASSED</Badge>}
                         </div>
+
+                        {!prereqSubmodulesDone && (
+                          <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                            <Lock className="h-4 w-4 shrink-0" />
+                            <span>
+                              Complete all submodules in this module first to unlock this module quiz.
+                            </span>
+                          </div>
+                        )}
 
                         {ex.camera_required && (
                           <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/30 p-4 space-y-3 text-xs">
@@ -806,8 +1161,11 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                           </div>
                         )}
 
-                        <Button onClick={() => beginExam(ex)}>
-                          {myAttempts.length > 0 ? "Start Retake Examination" : "Start Main Examination"}
+                        <Button
+                          disabled={!prereqSubmodulesDone || validQs.length === 0}
+                          onClick={() => beginExam(ex)}
+                        >
+                          {myAttempts.length > 0 ? "Start Retake Quiz" : "Start Module Quiz"}
                         </Button>
 
                         {myAttempts.length > 0 && (
@@ -870,15 +1228,48 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             </div>
           )}
 
-          {/* 4. ASSIGNMENTS */}
+          {/* 4. MODULE ASSIGNMENTS (80% RULE) & FINAL COURSE ASSIGNMENT */}
           {subTab === "assignments" && (
-            <div className="space-y-4">
+            <div className="space-y-5">
+              {moduleAssignments.length > 0 && (
+                <Card className="p-4 border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                  <span>
+                    <strong>Module Assignments Rule:</strong> Attempt at least{" "}
+                    <strong>80%</strong> ({data.eligibility.details.requiredModuleAssignments ?? Math.ceil(moduleAssignments.length * 0.8)}/{moduleAssignments.length}) of module assignments.
+                  </span>
+                  <Badge
+                    variant={
+                      (data.eligibility.details.moduleAssignmentsAttempted ?? 0) >=
+                      (data.eligibility.details.requiredModuleAssignments ?? 0)
+                        ? "success"
+                        : "warning"
+                    }
+                  >
+                    {data.eligibility.details.moduleAssignmentsAttempted ?? 0} /{" "}
+                    {moduleAssignments.length} Attempted
+                  </Badge>
+                </Card>
+              )}
+
               {data.assignments.map((a) => {
                 const sub = data.submissions.find((s) => s.assignment_id === a.id);
+                const isFinal = a.module_id === null;
                 return (
-                  <Card key={a.id} className="p-6 space-y-3">
-                    <div className="flex items-center justify-between">
-                      <h3 className="font-bold text-lg">{a.title}</h3>
+                  <Card
+                    key={a.id}
+                    className={`p-6 space-y-3 ${
+                      isFinal
+                        ? "border-2 border-cyan-400 dark:border-cyan-700"
+                        : ""
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <Badge variant={isFinal ? "cyan" : "default"} className="mb-1">
+                          {isFinal ? "FINAL COURSE ASSIGNMENT" : "MODULE ASSIGNMENT"}
+                        </Badge>
+                        <h3 className="font-bold text-lg">{a.title}</h3>
+                      </div>
                       <Badge
                         variant={
                           sub?.status === "approved"
