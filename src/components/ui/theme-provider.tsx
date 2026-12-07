@@ -27,6 +27,7 @@ const CURRENT_LOGO_VERSION = 2;
 
 export type BrandLogoPresetId =
   | "grinditup-circle-arrow"
+  | "grinditup-inline-g"
   | "grinditup-arrow"
   | "coral-g-chevron"
   | "dark-g-chevron"
@@ -89,6 +90,7 @@ const DEFAULT_CONFIG: StoredThemeConfig = {
 function sanitizeLogoPreset(val: unknown): BrandLogoPresetId {
   if (
     val === "grinditup-circle-arrow" ||
+    val === "grinditup-inline-g" ||
     val === "grinditup-arrow" ||
     val === "coral-g-chevron" ||
     val === "dark-g-chevron" ||

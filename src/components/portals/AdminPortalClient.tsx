@@ -2161,13 +2161,18 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                   {(
                     [
                       {
                         id: "grinditup-circle-arrow" as BrandLogoPresetId,
                         label: "Spiral G Arrow (Default)",
                         desc: "Double-ring G with coral arrow & GRiNDiT UP",
+                      },
+                      {
+                        id: "grinditup-inline-g" as BrandLogoPresetId,
+                        label: "G> rindit Up (Inline Lockup)",
+                        desc: "Coral G> emblem inline with slate rind & coral it Up",
                       },
                       {
                         id: "grinditup-arrow" as BrandLogoPresetId,

@@ -57,6 +57,11 @@ export function GrinditUpLogo({
     md: "h-12 w-auto",
     lg: "h-16 w-auto",
   };
+  const inlineGHeights = {
+    sm: "h-8 sm:h-9 w-auto",
+    md: "h-11 w-auto",
+    lg: "h-14 w-auto",
+  };
   const textSizes = {
     sm: "text-xl",
     md: "text-2xl",
@@ -81,6 +86,43 @@ export function GrinditUpLogo({
           <span
             className={cn(
               "text-[10px] font-medium tracking-wide",
+              inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
+            )}
+          >
+            Learn Skills. Build Careers.
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  if (activePreset === "grinditup-inline-g") {
+    return (
+      <div
+        className={cn(
+          "inline-flex flex-col select-none",
+          layout === "stacked" ? "items-center text-center" : "items-start",
+          className
+        )}
+      >
+        <div
+          className={cn(
+            "inline-flex items-center justify-center rounded-xl transition-colors",
+            inverted
+              ? "bg-white px-2.5 py-1 shadow-sm"
+              : "dark:bg-white dark:px-2.5 dark:py-1"
+          )}
+        >
+          <img
+            src="/brand/logo-grindit-up-inline.png"
+            alt="Grindit Up"
+            className={cn(inlineGHeights[size], "object-contain shrink-0")}
+          />
+        </div>
+        {showTagline && (
+          <span
+            className={cn(
+              "text-[10px] font-medium tracking-wide mt-1",
               inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
             )}
           >
