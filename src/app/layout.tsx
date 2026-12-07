@@ -7,6 +7,13 @@ export const metadata: Metadata = {
   title: "GRINDIT UP | Learn Skills. Build Careers. Shape Your Future.",
   description:
     "Professional EdTech, Internship, Mentorship, and QR-Verified Certification Platform.",
+  icons: {
+    icon: [
+      { url: "/brand/logo-icon.png", type: "image/png" },
+      { url: "/favicon.ico", sizes: "any" },
+    ],
+    apple: "/brand/logo-icon.png",
+  },
 };
 
 export default function RootLayout({

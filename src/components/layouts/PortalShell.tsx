@@ -194,7 +194,15 @@ export function PortalShell({
         )}
       >
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
-          {!collapsed && (
+          {collapsed ? (
+            <Link href="/" title="grinditup">
+              <img
+                src="/brand/logo-icon.png"
+                alt="grinditup"
+                className="h-8 w-8 object-contain"
+              />
+            </Link>
+          ) : (
             <Link href="/">
               <GrinditUpLogo size="sm" />
             </Link>

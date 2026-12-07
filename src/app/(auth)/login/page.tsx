@@ -141,7 +141,7 @@ function LoginContent() {
       <div className="w-full max-w-lg space-y-5 my-8">
         <div className="text-center">
           <Link href="/">
-            <GrinditUpLogo inverted showTagline size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted showTagline size="lg" layout="stacked" className="mx-auto" />
           </Link>
         </div>
 

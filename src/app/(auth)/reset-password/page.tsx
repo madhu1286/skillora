@@ -237,7 +237,7 @@ function ResetPasswordInner() {
       <div className="w-full max-w-lg space-y-5 my-8">
         <div className="text-center">
           <Link href="/">
-            <GrinditUpLogo inverted size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted size="lg" layout="stacked" className="mx-auto" />
           </Link>
         </div>
 

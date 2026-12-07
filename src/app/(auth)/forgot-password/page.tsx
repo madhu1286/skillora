@@ -70,7 +70,7 @@ function ForgotPasswordInner() {
       <div className="w-full max-w-md space-y-5">
         <div className="text-center">
           <Link href="/">
-            <GrinditUpLogo inverted size="lg" className="mx-auto" />
+            <GrinditUpLogo inverted size="lg" layout="stacked" className="mx-auto" />
           </Link>
         </div>
         <Card className="p-6 sm:p-8 space-y-5 shadow-2xl">
