@@ -212,6 +212,15 @@ export const INDIA_COLLEGES: CollegeOption[] = [
   { name: "G. Pulla Reddy Engineering College (GPREC)", city: "Kurnool", state: "Andhra Pradesh" },
   { name: "RGUKT IIIT Nuzvid", city: "Vijayawada", state: "Andhra Pradesh" },
   { name: "GMR Institute of Technology (GMRIT)", city: "Vizianagaram", state: "Andhra Pradesh" },
+  { name: "NSRIT (Nadimpalli Satyanarayana Raju Institute of Technology)", city: "Visakhapatnam", state: "Andhra Pradesh" },
+  { name: "Raghu Engineering College", city: "Visakhapatnam", state: "Andhra Pradesh" },
+  { name: "Raghu Institute of Technology", city: "Visakhapatnam", state: "Andhra Pradesh" },
+  { name: "MVGR College of Engineering", city: "Vizianagaram", state: "Andhra Pradesh" },
+  { name: "Lendi Institute of Engineering and Technology", city: "Vizianagaram", state: "Andhra Pradesh" },
+  { name: "Vignan's Institute of Engineering for Women (VIEW)", city: "Visakhapatnam", state: "Andhra Pradesh" },
+  { name: "IIM Visakhapatnam", city: "Visakhapatnam", state: "Andhra Pradesh" },
+  { name: "NRI Institute of Technology", city: "Vijayawada", state: "Andhra Pradesh" },
+  { name: "Prasad V. Potluri Siddhartha Institute of Technology (PVPSIT)", city: "Vijayawada", state: "Andhra Pradesh" },
 
   // Telangana
   { name: "IIT Hyderabad", city: "Hyderabad", state: "Telangana" },
@@ -308,3 +317,122 @@ export const INDIA_COLLEGES: CollegeOption[] = [
   { name: "IIT Indore", city: "Indore", state: "Madhya Pradesh" },
   { name: "BIT Mesra", city: "Ranchi", state: "Jharkhand" },
 ];
+
+const STATE_ALIASES: Record<string, string> = {
+  ap: "Andhra Pradesh",
+  "andhra pradesh": "Andhra Pradesh",
+  ts: "Telangana",
+  telangana: "Telangana",
+  ka: "Karnataka",
+  karnataka: "Karnataka",
+  tn: "Tamil Nadu",
+  "tamil nadu": "Tamil Nadu",
+  kl: "Kerala",
+  kerala: "Kerala",
+  mh: "Maharashtra",
+  maharashtra: "Maharashtra",
+  dl: "Delhi",
+  delhi: "Delhi",
+  "new delhi": "Delhi",
+  "nct of delhi": "Delhi",
+  up: "Uttar Pradesh",
+  "uttar pradesh": "Uttar Pradesh",
+  gj: "Gujarat",
+  gujarat: "Gujarat",
+  rj: "Rajasthan",
+  rajasthan: "Rajasthan",
+  wb: "West Bengal",
+  "west bengal": "West Bengal",
+  od: "Odisha",
+  orissa: "Odisha",
+  odisha: "Odisha",
+  pb: "Punjab",
+  punjab: "Punjab",
+  hr: "Haryana",
+  haryana: "Haryana",
+  mp: "Madhya Pradesh",
+  "madhya pradesh": "Madhya Pradesh",
+  ga: "Goa",
+  goa: "Goa",
+  as: "Assam",
+  assam: "Assam",
+  br: "Bihar",
+  bihar: "Bihar",
+  jh: "Jharkhand",
+  jharkhand: "Jharkhand",
+  uk: "Uttarakhand",
+  uttarakhand: "Uttarakhand",
+  ch: "Chandigarh",
+  chandigarh: "Chandigarh",
+};
+
+export function matchIndianState(raw: string | undefined | null): string {
+  const cleaned = (raw || "").trim();
+  if (!cleaned) return "";
+  const lower = cleaned.toLowerCase();
+  if (STATE_ALIASES[lower]) return STATE_ALIASES[lower];
+  const exact = Object.keys(INDIA_STATES_CITIES).find(
+    (s) => s.toLowerCase() === lower
+  );
+  if (exact) return exact;
+  const partial = Object.keys(INDIA_STATES_CITIES).find(
+    (s) => lower.includes(s.toLowerCase()) || s.toLowerCase().includes(lower)
+  );
+  return partial || cleaned;
+}
+
+export function filterLocalColleges(opts: {
+  query?: string;
+  city?: string;
+  state?: string;
+  limit?: number;
+}): CollegeOption[] {
+  const q = (opts.query || "").trim().toLowerCase();
+  const city = (opts.city || "").trim().toLowerCase();
+  const state = matchIndianState(opts.state || "").toLowerCase();
+  const limit = opts.limit ?? 20;
+
+  const filtered = INDIA_COLLEGES.filter((c) => {
+    if (!q) {
+      if (city) {
+        return (
+          c.city.toLowerCase().includes(city) ||
+          city.includes(c.city.toLowerCase())
+        );
+      }
+      if (state) {
+        return c.state.toLowerCase() === state;
+      }
+      return true;
+    }
+    return (
+      c.name.toLowerCase().includes(q) ||
+      c.city.toLowerCase().includes(q) ||
+      c.state.toLowerCase().includes(q)
+    );
+  });
+
+  const scored = filtered.map((c) => {
+    let score = 0;
+    const cName = c.name.toLowerCase();
+    const cCity = c.city.toLowerCase();
+    const cState = c.state.toLowerCase();
+    if (q) {
+      if (cName.startsWith(q)) score += 6;
+      else if (cName.includes(q)) score += 4;
+      if (cCity.includes(q)) score += 2;
+    }
+    if (city && (cCity === city || cCity.includes(city) || city.includes(cCity))) {
+      score += 5;
+    }
+    if (state && cState === state) {
+      score += 3;
+    }
+    return { college: c, score };
+  });
+
+  return scored
+    .sort((a, b) => b.score - a.score)
+    .slice(0, limit)
+    .map((entry) => entry.college);
+}

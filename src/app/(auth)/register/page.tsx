@@ -12,6 +12,7 @@ import {
   Clock,
   FileBadge2,
   Loader2,
+  LocateFixed,
   MailCheck,
   MapPin,
   ShieldCheck,
@@ -27,10 +28,10 @@ import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
 import {
   ALL_CITY_STATE_PAIRS,
-  INDIA_COLLEGES,
   INDIA_STATES,
   INDIA_STATES_CITIES,
 } from "@/lib/data/india-colleges";
+import { useLocationColleges } from "@/lib/hooks/use-location-colleges";
 import { cn } from "@/lib/utils";
 
 const registerSchema = z
@@ -129,33 +130,28 @@ function RegisterContent() {
     return Array.from(new Set(ALL_CITY_STATE_PAIRS.map((p) => p.city))).sort();
   }, [stateValue]);
 
-  const matchingColleges = useMemo(() => {
-    const q = collegeValue.trim().toLowerCase();
-    const list = INDIA_COLLEGES.filter((c) => {
-      if (!q) {
-        if (cityValue) return c.city.toLowerCase() === cityValue.toLowerCase();
-        if (stateValue) return c.state.toLowerCase() === stateValue.toLowerCase();
-        return true;
+  const {
+    colleges: matchingColleges,
+    searchingColleges,
+    detectingLocation,
+    locationError,
+    requestLocationAccess,
+  } = useLocationColleges({
+    query: collegeValue,
+    city: cityValue,
+    state: stateValue,
+    onDetectedLocation: (loc) => {
+      if (loc.state) {
+        setValue("state", loc.state, { shouldDirty: true });
       }
-      return (
-        c.name.toLowerCase().includes(q) ||
-        c.city.toLowerCase().includes(q) ||
-        c.state.toLowerCase().includes(q)
-      );
-    });
-    // Prioritize colleges matching selected state/city
-    return list
-      .sort((a, b) => {
-        const aMatch =
-          (stateValue && a.state === stateValue ? 2 : 0) +
-          (cityValue && a.city === cityValue ? 1 : 0);
-        const bMatch =
-          (stateValue && b.state === stateValue ? 2 : 0) +
-          (cityValue && b.city === cityValue ? 1 : 0);
-        return bMatch - aMatch;
-      })
-      .slice(0, 12);
-  }, [collegeValue, cityValue, stateValue]);
+      if (loc.city) {
+        const list = loc.state && INDIA_STATES_CITIES[loc.state] ? INDIA_STATES_CITIES[loc.state] : availableCities;
+        setCustomCityMode(!list.includes(loc.city));
+        setValue("place", loc.city, { shouldDirty: true });
+      }
+      setCollegeDropdownOpen(true);
+    },
+  });
 
   const handleIdCardUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -551,6 +547,38 @@ function RegisterContent() {
                 </div>
 
                 {accountType === "student" ? (
+                  <div className="space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 px-3 py-2">
+                      <span className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                        <MapPin className="h-3.5 w-3.5 text-[#2F71E3] shrink-0" />
+                        {locationError
+                          ? locationError
+                          : "Use location access or choose State/City to see nearby colleges."}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={detectingLocation}
+                        onClick={async () => {
+                          const loc = await requestLocationAccess({ silent: false });
+                          if (loc && (loc.city || loc.state)) {
+                            toast({
+                              type: "success",
+                              title: "Location Detected",
+                              description: `Loaded colleges near ${[loc.city, loc.state].filter(Boolean).join(", ")}.`,
+                            });
+                          }
+                        }}
+                      >
+                        {detectingLocation ? (
+                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2F71E3]" />
+                        ) : (
+                          <LocateFixed className="h-3.5 w-3.5 text-[#2F71E3]" />
+                        )}
+                        {detectingLocation ? "Detecting..." : "Use My Location"}
+                      </Button>
+                    </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div
                       className="relative"
@@ -566,7 +594,12 @@ function RegisterContent() {
                         }
                       }}
                     >
-                      <label className="text-xs font-semibold">College</label>
+                      <label className="text-xs font-semibold flex items-center justify-between">
+                        <span>College</span>
+                        {searchingColleges && (
+                          <Loader2 className="h-3 w-3 animate-spin text-slate-400" />
+                        )}
+                      </label>
                       <Input
                         placeholder="Type college name..."
                         autoComplete="off"
@@ -581,7 +614,7 @@ function RegisterContent() {
                         }}
                       />
                       {collegeDropdownOpen &&
-                        collegeValue.trim().length > 0 && (
+                        (matchingColleges.length > 0 || collegeValue.trim().length > 0) && (
                           <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl">
                             {matchingColleges.map((c) => (
                               <button
@@ -613,14 +646,16 @@ function RegisterContent() {
                                 </p>
                               </button>
                             ))}
-                            <button
-                              type="button"
-                              onMouseDown={(e) => e.preventDefault()}
-                              onClick={() => setCollegeDropdownOpen(false)}
-                              className="w-full text-left px-3 py-2 text-[11px] font-semibold text-violet-700 dark:text-cyan-400 bg-slate-50 dark:bg-slate-950/60 hover:bg-violet-50 dark:hover:bg-slate-800 cursor-pointer"
-                            >
-                              Use &ldquo;{collegeValue.trim()}&rdquo;
-                            </button>
+                            {collegeValue.trim() && (
+                              <button
+                                type="button"
+                                onMouseDown={(e) => e.preventDefault()}
+                                onClick={() => setCollegeDropdownOpen(false)}
+                                className="w-full text-left px-3 py-2 text-[11px] font-semibold text-violet-700 dark:text-cyan-400 bg-slate-50 dark:bg-slate-950/60 hover:bg-violet-50 dark:hover:bg-slate-800 cursor-pointer"
+                              >
+                                Use &ldquo;{collegeValue.trim()}&rdquo;
+                              </button>
+                            )}
                           </div>
                         )}
                     </div>
@@ -716,6 +751,38 @@ function RegisterContent() {
                         ))}
                       </Select>
                     </div>
+                  </div>
+                  {(cityValue || stateValue) && matchingColleges.length > 0 && (
+                    <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-3 space-y-2">
+                      <p className="text-[11px] font-bold flex items-center gap-1.5 text-slate-700 dark:text-slate-200">
+                        <Building2 className="h-3.5 w-3.5 text-[#2F71E3]" />
+                        Colleges near {[cityValue, stateValue].filter(Boolean).join(", ")}:
+                      </p>
+                      <div className="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto">
+                        {matchingColleges.map((c) => (
+                          <button
+                            key={`signup-chip-${c.name}-${c.city}`}
+                            type="button"
+                            onClick={() => {
+                              setValue("collegeName", c.name, { shouldDirty: true });
+                              if (c.state) setValue("state", c.state, { shouldDirty: true });
+                              if (c.city) {
+                                setCustomCityMode(false);
+                                setValue("place", c.city, { shouldDirty: true });
+                              }
+                            }}
+                            className={`rounded-lg px-2 py-1 text-[11px] border cursor-pointer transition-colors ${
+                              collegeValue === c.name
+                                ? "border-[#2F71E3] bg-blue-50 dark:bg-blue-950/50 text-[#2F71E3] dark:text-blue-200 font-bold"
+                                : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2F71E3]/60"
+                            }`}
+                          >
+                            {c.name}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                   </div>
                 ) : (
                   <div className="space-y-4">

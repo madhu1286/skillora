@@ -1,15 +1,19 @@
 "use client";
 
-import React, { Suspense, useEffect, useState } from "react";
+import React, { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
+  Building2,
   CheckCircle2,
   CreditCard,
   ExternalLink,
+  Loader2,
+  LocateFixed,
+  MapPin,
   MessageCircle,
   ShieldCheck,
   Smartphone,
@@ -22,6 +26,8 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { LoadingState } from "@/components/ui/states";
 import { useToast } from "@/components/ui/toast";
+import { INDIA_STATES } from "@/lib/data/india-colleges";
+import { useLocationColleges } from "@/lib/hooks/use-location-colleges";
 import { formatCurrency } from "@/lib/utils";
 
 interface RazorpayCheckoutResponse {
@@ -133,6 +139,61 @@ function RegistrationWizard() {
   const [busy, setBusy] = useState(false);
   const [missingFields, setMissingFields] = useState<Set<string>>(new Set());
   const [hoveredField, setHoveredField] = useState<string | null>(null);
+  const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
+  const collegeBoxRef = useRef<HTMLDivElement | null>(null);
+  const autoLocationAskedRef = useRef(false);
+
+  const clearMissingField = (field: string) => {
+    setMissingFields((prev) => {
+      if (!prev.has(field)) return prev;
+      const next = new Set(prev);
+      next.delete(field);
+      return next;
+    });
+  };
+
+  const {
+    colleges: matchingColleges,
+    searchingColleges,
+    detectingLocation,
+    detectedLabel,
+    locationError,
+    coords,
+    requestLocationAccess,
+    lookupPincode,
+  } = useLocationColleges({
+    query: form.collegeName,
+    city: form.place,
+    state: form.state,
+    onDetectedLocation: (loc) => {
+      setForm((prev) => ({
+        ...prev,
+        place: loc.city || prev.place,
+        state: loc.state || prev.state,
+        pincode: loc.pincode || prev.pincode,
+      }));
+      if (loc.city) clearMissingField("place");
+      if (loc.state) clearMissingField("state");
+      if (loc.pincode) clearMissingField("pincode");
+    },
+  });
+
+  useEffect(() => {
+    if (step === 2 && !autoLocationAskedRef.current) {
+      autoLocationAskedRef.current = true;
+      if (!form.place && !form.state) {
+        void requestLocationAccess({ silent: false }).then((loc) => {
+          if (loc && (loc.city || loc.state)) {
+            toast({
+              type: "success",
+              title: "Location Detected",
+              description: `Showing colleges near ${[loc.city, loc.state].filter(Boolean).join(", ")}.`,
+            });
+          }
+        });
+      }
+    }
+  }, [step, form.place, form.state, requestLocationAccess, toast]);
 
   const step2Fields: Array<{
     key: Exclude<keyof typeof form, "preferredMentorId">;
@@ -152,15 +213,6 @@ function RegistrationWizard() {
     { key: "state", label: "State *", required: true },
     { key: "pincode", label: "Pincode *", required: true },
   ];
-
-  const clearMissingField = (field: string) => {
-    setMissingFields((prev) => {
-      if (!prev.has(field)) return prev;
-      const next = new Set(prev);
-      next.delete(field);
-      return next;
-    });
-  };
 
   const loadOptions = async (slugToLoad: string) => {
     setLoading(true);
@@ -520,10 +572,168 @@ function RegistrationWizard() {
 
       {step === 2 && (
         <Card className="p-6 space-y-4">
-          <h2 className="text-xl font-bold">Step 2: Student Registration Details</h2>
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
+            <div>
+              <h2 className="text-xl font-bold">Step 2: Student Registration Details</h2>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Allow location access or type your City / State / Pincode to see matching colleges automatically.
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={detectingLocation}
+              onClick={async () => {
+                const loc = await requestLocationAccess({ silent: false });
+                if (loc && (loc.city || loc.state)) {
+                  toast({
+                    type: "success",
+                    title: "Location Access Granted",
+                    description: `Found ${[loc.city, loc.state].filter(Boolean).join(", ")} — nearby colleges updated below.`,
+                  });
+                }
+              }}
+              className="shrink-0"
+            >
+              {detectingLocation ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
+              ) : (
+                <LocateFixed className="h-3.5 w-3.5 text-blue-600" />
+              )}
+              {detectingLocation ? "Detecting Location..." : "Use My Location"}
+            </Button>
+          </div>
+
+          {(detectedLabel || locationError) && (
+            <div
+              className={`rounded-xl px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 border ${
+                detectedLabel
+                  ? "border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200"
+                  : "border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <MapPin className="h-3.5 w-3.5 shrink-0" />
+                {detectedLabel
+                  ? `Detected Location: ${detectedLabel} — matching colleges are shown below.`
+                  : locationError}
+              </span>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {step2Fields.map((f) => {
               const isError = missingFields.has(f.key) && hoveredField !== f.key;
+              if (f.key === "collegeName") {
+                return (
+                  <div
+                    key={f.key}
+                    ref={collegeBoxRef}
+                    className="relative"
+                    onMouseEnter={() => {
+                      if (missingFields.has(f.key)) setHoveredField(f.key);
+                    }}
+                    onMouseLeave={() =>
+                      setHoveredField((prev) => (prev === f.key ? null : prev))
+                    }
+                    onBlur={(e) => {
+                      if (
+                        collegeBoxRef.current &&
+                        !collegeBoxRef.current.contains(e.relatedTarget as Node | null)
+                      ) {
+                        setCollegeDropdownOpen(false);
+                      }
+                    }}
+                  >
+                    <label
+                      className={`text-xs font-semibold flex items-center justify-between ${
+                        isError ? "text-rose-600 dark:text-rose-400" : ""
+                      }`}
+                    >
+                      <span>{f.label}</span>
+                      {searchingColleges && (
+                        <span className="inline-flex items-center gap-1 text-[10px] text-slate-400 font-normal">
+                          <Loader2 className="h-3 w-3 animate-spin" /> Finding colleges...
+                        </span>
+                      )}
+                    </label>
+                    <Input
+                      type="text"
+                      autoComplete="off"
+                      placeholder="Type college name to search..."
+                      value={form.collegeName}
+                      aria-invalid={isError || undefined}
+                      onFocus={() => {
+                        clearMissingField(f.key);
+                        setCollegeDropdownOpen(true);
+                      }}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setForm({ ...form, collegeName: val });
+                        setCollegeDropdownOpen(true);
+                        if (val.trim()) clearMissingField(f.key);
+                      }}
+                      className={`mt-1 transition-colors ${
+                        isError
+                          ? "border-rose-500 dark:border-rose-500 ring-2 ring-rose-500/25 bg-rose-50/50 dark:bg-rose-950/20"
+                          : ""
+                      }`}
+                    />
+                    {collegeDropdownOpen && (matchingColleges.length > 0 || form.collegeName.trim().length > 0) && (
+                      <div className="absolute left-0 right-0 top-full z-40 mt-1 max-h-64 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl">
+                        {matchingColleges.map((c) => (
+                          <button
+                            key={`${c.name}-${c.city}`}
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => {
+                              setForm((prev) => ({
+                                ...prev,
+                                collegeName: c.name,
+                                place: prev.place || c.city,
+                                state: prev.state || c.state,
+                              }));
+                              clearMissingField("collegeName");
+                              if (c.city) clearMissingField("place");
+                              if (c.state) clearMissingField("state");
+                              setCollegeDropdownOpen(false);
+                            }}
+                            className="w-full text-left px-3 py-2 text-xs hover:bg-blue-50 dark:hover:bg-slate-800 border-b border-slate-100 dark:border-slate-800 last:border-b-0 cursor-pointer"
+                          >
+                            <p className="font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                              <Building2 className="h-3.5 w-3.5 text-[#2F71E3] shrink-0" />
+                              <span className="truncate">{c.name}</span>
+                            </p>
+                            {(c.city || c.state) && (
+                              <p className="text-[11px] text-slate-500 pl-5 flex items-center gap-1">
+                                <MapPin className="h-3 w-3 shrink-0" />
+                                {[c.city, c.state].filter(Boolean).join(", ")}
+                              </p>
+                            )}
+                          </button>
+                        ))}
+                        {form.collegeName.trim() && (
+                          <button
+                            type="button"
+                            onMouseDown={(e) => e.preventDefault()}
+                            onClick={() => setCollegeDropdownOpen(false)}
+                            className="w-full text-left px-3 py-2 text-[11px] font-semibold text-[#2F71E3] bg-slate-50 dark:bg-slate-950/60 hover:bg-blue-50 dark:hover:bg-slate-800 cursor-pointer"
+                          >
+                            Use &ldquo;{form.collegeName.trim()}&rdquo;
+                          </button>
+                        )}
+                      </div>
+                    )}
+                    {isError && (
+                      <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 mt-1">
+                        Required field
+                      </p>
+                    )}
+                  </div>
+                );
+              }
+
               return (
                 <div
                   key={f.key}
@@ -543,6 +753,7 @@ function RegistrationWizard() {
                   </label>
                   <Input
                     type={f.type || "text"}
+                    list={f.key === "state" ? "india-states-datalist" : undefined}
                     value={form[f.key]}
                     aria-invalid={isError || undefined}
                     onFocus={() => clearMissingField(f.key)}
@@ -550,6 +761,9 @@ function RegistrationWizard() {
                       const val = e.target.value;
                       setForm({ ...form, [f.key]: val });
                       if (val.trim()) clearMissingField(f.key);
+                      if (f.key === "pincode" && val.replace(/\D/g, "").length === 6) {
+                        void lookupPincode(val);
+                      }
                     }}
                     className={`mt-1 transition-colors ${
                       isError
@@ -557,6 +771,13 @@ function RegistrationWizard() {
                         : ""
                     }`}
                   />
+                  {f.key === "state" && (
+                    <datalist id="india-states-datalist">
+                      {INDIA_STATES.map((st) => (
+                        <option key={st} value={st} />
+                      ))}
+                    </datalist>
+                  )}
                   {isError && (
                     <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400 mt-1">
                       Required field
@@ -566,6 +787,64 @@ function RegistrationWizard() {
               );
             })}
           </div>
+
+          {(form.place.trim() || form.state.trim() || coords) && (
+            <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4 space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100">
+                  <Building2 className="h-3.5 w-3.5 text-[#2F71E3]" />
+                  Colleges near {[form.place.trim(), form.state.trim()].filter(Boolean).join(", ") || "your location"}
+                  {searchingColleges && <Loader2 className="h-3 w-3 animate-spin text-slate-400" />}
+                </p>
+                <span className="text-[11px] text-slate-500">
+                  Click any college to select
+                </span>
+              </div>
+              {matchingColleges.length === 0 ? (
+                <p className="text-xs text-slate-500">
+                  {searchingColleges
+                    ? "Searching colleges near this location..."
+                    : "No pre-listed match for this area yet — type your College Name above directly."}
+                </p>
+              ) : (
+                <div className="flex flex-wrap gap-1.5 max-h-40 overflow-y-auto">
+                  {matchingColleges.map((c) => {
+                    const selected = form.collegeName === c.name;
+                    return (
+                      <button
+                        key={`nearby-${c.name}-${c.city}`}
+                        type="button"
+                        onClick={() => {
+                          setForm((prev) => ({
+                            ...prev,
+                            collegeName: c.name,
+                            place: prev.place || c.city,
+                            state: prev.state || c.state,
+                          }));
+                          clearMissingField("collegeName");
+                          if (c.city) clearMissingField("place");
+                          if (c.state) clearMissingField("state");
+                          setCollegeDropdownOpen(false);
+                        }}
+                        className={`rounded-lg px-2.5 py-1.5 text-[11px] font-medium border text-left transition-colors cursor-pointer ${
+                          selected
+                            ? "border-[#2F71E3] bg-blue-50 dark:bg-blue-950/50 text-[#2F71E3] dark:text-blue-200 font-bold"
+                            : "border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 hover:border-[#2F71E3]/60"
+                        }`}
+                      >
+                        <span>{c.name}</span>
+                        {c.city && (
+                          <span className="ml-1 text-[10px] text-slate-400">
+                            ({c.city})
+                          </span>
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
           <div className="flex justify-between pt-2">
             <Button variant="outline" onClick={() => setStep(1)}>
               <ArrowLeft className="h-4 w-4" /> Back
