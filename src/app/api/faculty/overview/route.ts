@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { query } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
+import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
 
 export async function GET() {
   try {
@@ -92,13 +93,46 @@ export async function GET() {
          JOIN users u ON u.id = wr.user_id
          ORDER BY wr.registered_at DESC`
       ),
-      query(
-        `SELECT u.id, u.full_name, u.email, c.title AS course_title, e.progress_percent, e.status
+      query<{
+        enrollment_id: string;
+        id: string;
+        course_id: string;
+        full_name: string;
+        email: string;
+        phone: string | null;
+        course_title: string;
+        course_code: string;
+        progress_percent: string;
+        status: string;
+        enrolled_at: string | null;
+        college_name: string | null;
+        roll_number: string | null;
+        place: string | null;
+        state: string | null;
+        academic_year: string | null;
+        current_semester: string | null;
+        skill_points: number | null;
+        learning_streak: number | null;
+        assigned_mentor_name: string | null;
+        certificate_code: string | null;
+      }>(
+        `SELECT e.id AS enrollment_id, u.id, e.course_id, u.full_name, u.email, u.phone,
+                c.title AS course_title, c.course_code,
+                e.progress_percent::text, e.status, e.enrolled_at::text,
+                sp.college_name, sp.roll_number, sp.place, sp.state,
+                sp.academic_year, sp.current_semester, sp.skill_points, sp.learning_streak,
+                am.display_name AS assigned_mentor_name,
+                (SELECT cert.certificate_code
+                 FROM certificates cert
+                 WHERE cert.user_id = u.id AND cert.course_id = e.course_id AND cert.status = 'valid'
+                 ORDER BY cert.issued_at DESC LIMIT 1) AS certificate_code
          FROM enrollments e
          JOIN users u ON u.id = e.user_id
          JOIN courses c ON c.id = e.course_id
+         LEFT JOIN student_profiles sp ON sp.user_id = u.id
+         LEFT JOIN mentors am ON am.id = e.assigned_mentor_id
          ${scopeCourse}
-         ORDER BY e.enrolled_at DESC NULLS LAST`,
+         ORDER BY e.enrolled_at DESC NULLS LAST, u.full_name ASC`,
         params
       ),
       query(
@@ -108,13 +142,39 @@ export async function GET() {
       ),
     ]);
 
+    const { byEnrollmentKey } = await computeCourseProgressTracking({
+      enrollments: studentsRes.rows.map((s) => ({
+        studentId: s.id,
+        courseId: s.course_id,
+      })),
+    });
+
+    const enrichedStudents = studentsRes.rows.map((st) => {
+      const tracking = byEnrollmentKey.get(`${st.id}:${st.course_id}`);
+      return {
+        ...st,
+        modules_completed: tracking?.modules_completed ?? 0,
+        total_modules: tracking?.total_modules ?? 0,
+        lessons_completed: tracking?.lessons_completed ?? 0,
+        total_lessons: tracking?.total_lessons ?? 0,
+        quizzes_passed: tracking?.quizzes_passed ?? 0,
+        total_quizzes: tracking?.total_quizzes ?? 0,
+        assignments_submitted: tracking?.assignments_submitted ?? 0,
+        assignments_approved: tracking?.assignments_approved ?? 0,
+        total_assignments: tracking?.total_assignments ?? 0,
+        final_exam_passed: tracking?.final_exam_passed ?? false,
+        final_exam_score: tracking?.final_exam_score ?? null,
+        module_breakdown: tracking?.module_breakdown ?? [],
+      };
+    });
+
     return NextResponse.json({
       stats: {
         assignedCourses: coursesRes.rows.length,
         assignedInternships: internshipsRes.rows.length,
         upcomingWorkshops: workshopsRes.rows.length,
         activeModules: modulesRes.rows.length,
-        enrolledStudents: studentsRes.rows.length,
+        enrolledStudents: enrichedStudents.length,
       },
       courses: coursesRes.rows,
       modules: modulesRes.rows,
@@ -125,7 +185,7 @@ export async function GET() {
       internEnrollments: internEnrollmentsRes.rows,
       workshops: workshopsRes.rows,
       workshopRegistrations: workshopRegsRes.rows,
-      students: studentsRes.rows,
+      students: enrichedStudents,
       notifications: notificationsRes.rows,
     });
   } catch (err) {
