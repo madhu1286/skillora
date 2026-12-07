@@ -9,6 +9,8 @@ const VIDEO_EXTENSIONS: Record<string, string> = {
   "video/quicktime": "mov",
   "video/ogg": "ogg",
   "video/x-m4v": "m4v",
+  "video/x-matroska": "mkv",
+  "video/x-msvideo": "avi",
 };
 
 const DOC_EXTENSIONS: Record<string, string> = {
@@ -33,7 +35,7 @@ function resolveMediaMeta(
   const lower = fileName.toLowerCase();
   const vExt =
     VIDEO_EXTENSIONS[contentType] ||
-    lower.match(/\.(mp4|webm|mov|m4v|ogg)$/)?.[1];
+    lower.match(/\.(mp4|webm|mov|m4v|ogg|mkv|avi)$/)?.[1];
   if (vExt) {
     return { ext: vExt, folder: "videos", maxBytes: MAX_VIDEO_BYTES };
   }
@@ -98,7 +100,6 @@ export async function POST(req: NextRequest) {
       if (!buckets?.some((b) => b.name === bucket)) {
         const { error: createErr } = await supabase.storage.createBucket(bucket, {
           public: true,
-          fileSizeLimit: MAX_VIDEO_BYTES,
         });
         if (createErr) {
           return NextResponse.json(
@@ -106,11 +107,6 @@ export async function POST(req: NextRequest) {
             { status: 500 }
           );
         }
-      } else {
-        await supabase.storage.updateBucket(bucket, {
-          public: true,
-          fileSizeLimit: MAX_VIDEO_BYTES,
-        });
       }
 
       const storagePath = `${meta.folder}/${generatedName}`;

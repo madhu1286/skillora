@@ -101,7 +101,6 @@ export async function POST(req: NextRequest) {
         if (!buckets?.some((b) => b.name === bucket)) {
           await supabase.storage.createBucket(bucket, {
             public: true,
-            fileSizeLimit: MAX_VIDEO_BYTES,
           });
         }
 

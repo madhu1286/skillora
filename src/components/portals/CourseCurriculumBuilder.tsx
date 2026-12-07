@@ -809,7 +809,7 @@ export function CourseCurriculumBuilder({
                                     : "Upload Video"}
                                   <input
                                     type="file"
-                                    accept=".mp4,.webm,.mov,.m4v,.ogg,video/*"
+                                    accept=".mp4,.webm,.mov,.m4v,.ogg,.mkv,.avi,video/*"
                                     className="hidden"
                                     onChange={(e) => {
                                       const f = e.target.files?.[0];
@@ -822,6 +822,9 @@ export function CourseCurriculumBuilder({
                                   />
                                 </label>
                               </div>
+                              <p className="text-[11px] text-slate-400">
+                                Supports direct video upload (MP4/WebM/MOV/MKV) or YouTube/Vimeo/direct MP4 URL.
+                              </p>
                               <div>
                                 <label className="text-[11px] font-semibold">
                                   Video Description
