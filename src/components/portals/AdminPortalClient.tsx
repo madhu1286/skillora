@@ -37,6 +37,7 @@ import {
   YAxis,
 } from "recharts";
 import { PortalShell, type PortalNavItem } from "@/components/layouts/PortalShell";
+import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge, Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { ImageUploader } from "@/components/ui/image-uploader";
@@ -49,7 +50,7 @@ import {
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
-import { useTheme } from "@/components/ui/theme-provider";
+import { useTheme, type BrandLogoPresetId } from "@/components/ui/theme-provider";
 import { getFontPresetById, getPresetById } from "@/lib/themes/presets";
 import { useToast } from "@/components/ui/toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
@@ -242,7 +243,28 @@ interface AdminData {
 
 export function AdminPortalClient({ user }: { user: SessionUser }) {
   const { toast } = useToast();
-  const { mode, activePresetId, fontId, fontScale, setStudioOpen } = useTheme();
+  const {
+    mode,
+    activePresetId,
+    fontId,
+    fontScale,
+    setStudioOpen,
+    logoPreset,
+    customLogoUrl,
+    setLogoConfig,
+    saveAppearanceToServer,
+    savingAppearance,
+  } = useTheme();
+  const [selectedLogoPreset, setSelectedLogoPreset] = useState<BrandLogoPresetId>(logoPreset);
+  const [customLogoInput, setCustomLogoInput] = useState(customLogoUrl);
+
+  useEffect(() => {
+    setSelectedLogoPreset(logoPreset);
+  }, [logoPreset]);
+
+  useEffect(() => {
+    setCustomLogoInput(customLogoUrl);
+  }, [customLogoUrl]);
   const [tab, setTab] = useState("overview");
   const [userRoleFilter, setUserRoleFilter] = useState<string>("all");
   const [userStatusFilter, setUserStatusFilter] = useState<string>("all");
@@ -420,7 +442,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     { id: "programs", label: "Internships & Workshops", icon: <Briefcase className="h-4 w-4" /> },
     { id: "payments", label: "Payments & Reports", icon: <CreditCard className="h-4 w-4" /> },
     { id: "certificates", label: "Certificates & Camera", icon: <Award className="h-4 w-4" /> },
-    { id: "cms", label: "Homepage & 6 Leaders", icon: <Globe className="h-4 w-4" /> },
+    { id: "cms", label: "Homepage, Logo & Leaders", icon: <Globe className="h-4 w-4" /> },
     { id: "operations", label: "Colleges, Emails & Audits", icon: <Building2 className="h-4 w-4" /> },
   ];
 
@@ -2103,6 +2125,124 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
           {/* HOMEPAGE CMS */}
           {tab === "cms" && (
             <div className="space-y-6">
+              <Card className="p-6 space-y-5 border-orange-200 dark:border-orange-900/60">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <Badge variant="warning">Admin Brand Control</Badge>
+                    <h3 className="font-bold text-lg mt-1">Website Logo Manager</h3>
+                    <p className="text-xs text-slate-500">
+                      Choose a built-in high-resolution Grindit Up logo or upload your own custom PNG/SVG/JPG logo. Changes apply site-wide (Navbar, Footer, Portals &amp; Auth pages).
+                    </p>
+                  </div>
+                  <Button
+                    type="button"
+                    disabled={savingAppearance}
+                    onClick={async () => {
+                      const res = await saveAppearanceToServer({
+                        logoPreset: selectedLogoPreset,
+                        customLogoUrl: customLogoInput.trim(),
+                      });
+                      if (res.ok) {
+                        toast({
+                          type: "success",
+                          title: "Website Logo Published",
+                          description: "Updated website logo for all visitors and portals.",
+                        });
+                      } else {
+                        toast({
+                          type: "error",
+                          title: "Save Failed",
+                          description: res.error || "Unable to save logo configuration.",
+                        });
+                      }
+                    }}
+                  >
+                    {savingAppearance ? "Saving Logo..." : "Save Logo for All Users"}
+                  </Button>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {(
+                    [
+                      {
+                        id: "grinditup-arrow" as BrandLogoPresetId,
+                        label: "GRINDIT UP Arrow (HD Default)",
+                        desc: "High-res rising orange-gold arrow wordmark",
+                      },
+                      {
+                        id: "coral-g-chevron" as BrandLogoPresetId,
+                        label: "Coral G> Emblem",
+                        desc: "Coral G> symbol with grinditup lowercase",
+                      },
+                      {
+                        id: "dark-g-chevron" as BrandLogoPresetId,
+                        label: "Dark G> + Coral Dots",
+                        desc: "Stacked dark G> with orange i-dots",
+                      },
+                      {
+                        id: "custom" as BrandLogoPresetId,
+                        label: "Custom Uploaded Logo",
+                        desc: "Use your own uploaded logo image or URL",
+                      },
+                    ] as const
+                  ).map((opt) => {
+                    const active = selectedLogoPreset === opt.id;
+                    return (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => {
+                          setSelectedLogoPreset(opt.id);
+                          setLogoConfig(opt.id, customLogoInput);
+                        }}
+                        className={`rounded-xl border p-3.5 text-left space-y-2.5 cursor-pointer transition-all ${
+                          active
+                            ? "border-2 border-orange-500 bg-orange-50/40 dark:bg-orange-950/20 shadow-sm"
+                            : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+                        }`}
+                      >
+                        <div className="h-14 flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-2 overflow-hidden">
+                          {opt.id === "custom" && !customLogoInput.trim() ? (
+                            <span className="text-[11px] font-semibold text-slate-400">
+                              Upload below
+                            </span>
+                          ) : (
+                            <GrinditUpLogo
+                              forcePreset={opt.id}
+                              previewCustomUrl={customLogoInput}
+                              size="sm"
+                            />
+                          )}
+                        </div>
+                        <div>
+                          <div className="flex items-center justify-between gap-1">
+                            <p className="text-xs font-bold">{opt.label}</p>
+                            {active && <CheckCircle2 className="h-3.5 w-3.5 text-orange-500 shrink-0" />}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-2">
+                  <ImageUploader
+                    label="Custom Website Logo Upload / URL (PNG, SVG, JPG)"
+                    value={customLogoInput}
+                    onChange={(url) => {
+                      setCustomLogoInput(url);
+                      if (url.trim()) {
+                        setSelectedLogoPreset("custom");
+                        setLogoConfig("custom", url);
+                      }
+                    }}
+                    fallbackSeed="grinditup"
+                    rounded="xl"
+                  />
+                </div>
+              </Card>
+
               <Card className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-violet-200 dark:border-violet-800/70">
                 <div className="space-y-1">
                   <div className="flex items-center gap-2">

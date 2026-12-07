@@ -24,12 +24,20 @@ import {
 const LEGACY_STORAGE_KEY = "grindit_up_theme";
 const STUDIO_STORAGE_KEY = "grindit_up_theme_studio_v1";
 
+export type BrandLogoPresetId =
+  | "grinditup-arrow"
+  | "coral-g-chevron"
+  | "dark-g-chevron"
+  | "custom";
+
 export interface StoredThemeConfig {
   mode: ThemeMode;
   lightPresetId: string;
   darkPresetId: string;
   fontId: string;
   fontScale: FontScale;
+  logoPreset?: BrandLogoPresetId;
+  customLogoUrl?: string;
   lightOverrides?: Partial<ThemeTokens>;
   darkOverrides?: Partial<ThemeTokens>;
 }
@@ -53,7 +61,12 @@ interface ThemeContextValue {
   selectPreset: (presetId: string) => void;
   updateModeTokens: (targetMode: ThemeMode, patch: Partial<ThemeTokens>) => void;
   resetModeTheme: (targetMode: ThemeMode) => void;
-  saveAppearanceToServer: () => Promise<{ ok: boolean; error?: string }>;
+  logoPreset: BrandLogoPresetId;
+  customLogoUrl: string;
+  setLogoConfig: (presetId: BrandLogoPresetId, customUrl?: string) => void;
+  saveAppearanceToServer: (
+    override?: Partial<StoredThemeConfig>
+  ) => Promise<{ ok: boolean; error?: string }>;
   savingAppearance: boolean;
   studioOpen: boolean;
   setStudioOpen: (open: boolean) => void;
@@ -65,7 +78,21 @@ const DEFAULT_CONFIG: StoredThemeConfig = {
   darkPresetId: DEFAULT_DARK_PRESET.id,
   fontId: DEFAULT_FONT_ID,
   fontScale: "default",
+  logoPreset: "grinditup-arrow",
+  customLogoUrl: "",
 };
+
+function sanitizeLogoPreset(val: unknown): BrandLogoPresetId {
+  if (
+    val === "grinditup-arrow" ||
+    val === "coral-g-chevron" ||
+    val === "dark-g-chevron" ||
+    val === "custom"
+  ) {
+    return val;
+  }
+  return "grinditup-arrow";
+}
 
 function sanitizeConfig(raw: Partial<StoredThemeConfig> | null | undefined): StoredThemeConfig {
   if (!raw) return { ...DEFAULT_CONFIG };
@@ -86,6 +113,8 @@ function sanitizeConfig(raw: Partial<StoredThemeConfig> | null | undefined): Sto
       raw.fontScale === "default"
         ? raw.fontScale
         : "default",
+    logoPreset: sanitizeLogoPreset(raw.logoPreset),
+    customLogoUrl: typeof raw.customLogoUrl === "string" ? raw.customLogoUrl : "",
     lightOverrides: raw.lightOverrides,
     darkOverrides: raw.darkOverrides,
   };
@@ -160,6 +189,9 @@ const ThemeContext = createContext<ThemeContextValue>({
   selectPreset: () => {},
   updateModeTokens: () => {},
   resetModeTheme: () => {},
+  logoPreset: "grinditup-arrow",
+  customLogoUrl: "",
+  setLogoConfig: () => {},
   saveAppearanceToServer: async () => ({ ok: false }),
   savingAppearance: false,
   studioOpen: false,
@@ -347,8 +379,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
     [config.lightOverrides, config.darkOverrides]
   );
 
+  const setLogoConfig = useCallback(
+    (logoPreset: BrandLogoPresetId, customUrl?: string) => {
+      setConfig((prev) => ({
+        ...prev,
+        logoPreset,
+        customLogoUrl:
+          customUrl !== undefined ? customUrl : prev.customLogoUrl || "",
+      }));
+    },
+    []
+  );
+
   const saveAppearanceToServer = useCallback(
-    () => persistRemote(config),
+    async (override?: Partial<StoredThemeConfig>) => {
+      const merged = override ? sanitizeConfig({ ...config, ...override }) : config;
+      if (override) {
+        setConfig(merged);
+      }
+      return persistRemote(merged);
+    },
     [persistRemote, config]
   );
 
@@ -373,6 +423,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
         selectPreset,
         updateModeTokens,
         resetModeTheme,
+        logoPreset: config.logoPreset || "grinditup-arrow",
+        customLogoUrl: config.customLogoUrl || "",
+        setLogoConfig,
         saveAppearanceToServer,
         savingAppearance,
         studioOpen,
