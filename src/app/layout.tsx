@@ -9,10 +9,10 @@ export const metadata: Metadata = {
     "Professional EdTech, Internship, Mentorship, and QR-Verified Certification Platform.",
   icons: {
     icon: [
-      { url: "/icon.svg", type: "image/svg+xml" },
+      { url: "/brand/logo-circle-arrow-emblem.png", type: "image/png" },
       { url: "/favicon.ico", sizes: "any" },
     ],
-    apple: "/brand/logo-arrow-hd.png",
+    apple: "/brand/logo-circle-arrow-emblem.png",
   },
 };
 

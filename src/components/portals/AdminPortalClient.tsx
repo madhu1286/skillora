@@ -2161,13 +2161,18 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                   </Button>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
                   {(
                     [
                       {
+                        id: "grinditup-circle-arrow" as BrandLogoPresetId,
+                        label: "Spiral G Arrow (Default)",
+                        desc: "Double-ring G with coral arrow & GRiNDiT UP",
+                      },
+                      {
                         id: "grinditup-arrow" as BrandLogoPresetId,
-                        label: "GRINDIT UP Arrow (HD Default)",
-                        desc: "High-res rising orange-gold arrow wordmark",
+                        label: "GRINDIT UP Arrow (HD)",
+                        desc: "Rising orange-gold arrow behind GRINDIT UP",
                       },
                       {
                         id: "coral-g-chevron" as BrandLogoPresetId,
@@ -2201,7 +2206,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                             : "border-slate-200 dark:border-slate-800 hover:bg-slate-50 dark:hover:bg-slate-800/50"
                         }`}
                       >
-                        <div className="h-14 flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-2 overflow-hidden">
+                        <div className="h-16 flex items-center justify-center rounded-lg bg-white dark:bg-slate-900 border border-slate-100 dark:border-slate-800 px-2 overflow-hidden">
                           {opt.id === "custom" && !customLogoInput.trim() ? (
                             <span className="text-[11px] font-semibold text-slate-400">
                               Upload below
@@ -2211,6 +2216,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                               forcePreset={opt.id}
                               previewCustomUrl={customLogoInput}
                               size="sm"
+                              layout={opt.id === "grinditup-circle-arrow" ? "stacked" : "horizontal"}
                             />
                           )}
                         </div>

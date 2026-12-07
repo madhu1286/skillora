@@ -29,18 +29,23 @@ export function GrinditUpLogo({
   const { logoPreset, customLogoUrl } = useTheme();
   const uid = useId().replace(/:/g, "");
 
-  const activePreset = forcePreset || logoPreset || "grinditup-arrow";
+  const activePreset = forcePreset || logoPreset || "grinditup-circle-arrow";
   const resolvedCustomUrl = (previewCustomUrl ?? customLogoUrl ?? "").trim();
 
   const iconSizes = {
-    sm: "h-8 w-8",
-    md: "h-10 w-10",
-    lg: "h-14 w-14",
+    sm: "h-9 w-9",
+    md: "h-11 w-11",
+    lg: "h-16 w-16",
   };
   const arrowHeights = {
     sm: "h-9 sm:h-10 w-auto",
     md: "h-12 w-auto",
     lg: "h-16 w-auto",
+  };
+  const stackedFullHeights = {
+    sm: "h-11 w-auto",
+    md: "h-16 w-auto",
+    lg: "h-24 w-auto",
   };
   const customHeights = {
     sm: "h-9 max-w-[160px]",
@@ -165,97 +170,166 @@ export function GrinditUpLogo({
     );
   }
 
-  // Default: High-resolution scalable vector SVG of the "GRINDIT UP" rising orange-gold arrow logo
-  const gradId = `grinditArrow_${uid}`;
-  return (
-    <div
-      className={cn(
-        "inline-flex flex-col select-none",
-        layout === "stacked" ? "items-center text-center" : "items-start",
-        className
-      )}
-    >
-      <svg
-        viewBox="0 0 470 154"
-        fill="none"
-        xmlns="http://www.w3.org/2000/svg"
-        className={cn(arrowHeights[size], "shrink-0")}
-        role="img"
-        aria-label="GRINDIT UP"
+  if (activePreset === "grinditup-arrow") {
+    const gradId = `grinditArrow_${uid}`;
+    return (
+      <div
+        className={cn(
+          "inline-flex flex-col select-none",
+          layout === "stacked" ? "items-center text-center" : "items-start",
+          className
+        )}
       >
-        <defs>
-          <linearGradient id={gradId} x1="224" y1="142" x2="442" y2="12" gradientUnits="userSpaceOnUse">
-            <stop offset="0%" stopColor="#EC6426" />
-            <stop offset="55%" stopColor="#F68E1C" />
-            <stop offset="100%" stopColor="#FCB913" />
-          </linearGradient>
-        </defs>
-
-        {/* Curved rising growth arrow */}
-        <path
-          d="M 224 142 C 318 136, 376 104, 410 56 L 444 70 L 438 11 L 357 36 L 385 48 C 356 96, 304 126, 224 142 Z"
-          fill={`url(#${gradId})`}
-        />
-
-        {/* Subtle letter depth shadow */}
-        <text
-          x="14"
-          y="122"
-          fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="64"
-          letterSpacing="-1.5"
-          className={inverted ? "fill-black/50" : "fill-slate-900/20 dark:fill-black/60"}
+        <svg
+          viewBox="0 0 470 154"
+          fill="none"
+          xmlns="http://www.w3.org/2000/svg"
+          className={cn(arrowHeights[size], "shrink-0")}
+          role="img"
+          aria-label="GRINDIT UP"
         >
-          GRINDIT
-        </text>
-        <text
-          x="12"
-          y="120"
-          fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="64"
-          letterSpacing="-1.5"
-          className={inverted ? "fill-white" : "fill-slate-950 dark:fill-white"}
-        >
-          GRINDIT
-        </text>
+          <defs>
+            <linearGradient id={gradId} x1="224" y1="142" x2="442" y2="12" gradientUnits="userSpaceOnUse">
+              <stop offset="0%" stopColor="#EC6426" />
+              <stop offset="55%" stopColor="#F68E1C" />
+              <stop offset="100%" stopColor="#FCB913" />
+            </linearGradient>
+          </defs>
+          <path
+            d="M 224 142 C 318 136, 376 104, 410 56 L 444 70 L 438 11 L 357 36 L 385 48 C 356 96, 304 126, 224 142 Z"
+            fill={`url(#${gradId})`}
+          />
+          <text
+            x="14"
+            y="122"
+            fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
+            fontWeight="800"
+            fontSize="64"
+            letterSpacing="-1.5"
+            className={inverted ? "fill-black/50" : "fill-slate-900/20 dark:fill-black/60"}
+          >
+            GRINDIT
+          </text>
+          <text
+            x="12"
+            y="120"
+            fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
+            fontWeight="800"
+            fontSize="64"
+            letterSpacing="-1.5"
+            className={inverted ? "fill-white" : "fill-slate-950 dark:fill-white"}
+          >
+            GRINDIT
+          </text>
+          <text
+            x="284"
+            y="122"
+            fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
+            fontWeight="800"
+            fontSize="64"
+            letterSpacing="-1.5"
+            fill="#7c2d12"
+            fillOpacity="0.48"
+          >
+            UP
+          </text>
+          <text
+            x="282"
+            y="120"
+            fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
+            fontWeight="800"
+            fontSize="64"
+            letterSpacing="-1.5"
+            fill="#EF6826"
+          >
+            UP
+          </text>
+        </svg>
 
-        <text
-          x="284"
-          y="122"
-          fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="64"
-          letterSpacing="-1.5"
-          fill="#7c2d12"
-          fillOpacity="0.48"
-        >
-          UP
-        </text>
-        <text
-          x="282"
-          y="120"
-          fontFamily="'Plus Jakarta Sans', 'Outfit', 'Segoe UI', system-ui, sans-serif"
-          fontWeight="800"
-          fontSize="64"
-          letterSpacing="-1.5"
-          fill="#EF6826"
-        >
-          UP
-        </text>
-      </svg>
+        {showTagline && (
+          <span
+            className={cn(
+              "text-[10px] font-medium tracking-wide mt-0.5 pl-1",
+              inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
+            )}
+          >
+            Learn Skills. Build Careers.
+          </span>
+        )}
+      </div>
+    );
+  }
 
-      {showTagline && (
-        <span
+  // Default: Uploaded Spiral G + Upward Coral Arrow ("GRiNDiT UP")
+  if (layout === "stacked") {
+    return (
+      <div className={cn("inline-flex flex-col items-center gap-1.5 select-none text-center", className)}>
+        <div
           className={cn(
-            "text-[10px] font-medium tracking-wide mt-0.5 pl-1",
-            inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
+            "inline-flex items-center justify-center rounded-2xl transition-colors",
+            inverted
+              ? "bg-white px-4 py-2.5 shadow-md"
+              : "dark:bg-white dark:px-4 dark:py-2.5"
           )}
         >
-          Learn Skills. Build Careers.
+          <img
+            src="/brand/logo-circle-arrow-full.png"
+            alt="GRiNDiT UP"
+            className={cn(stackedFullHeights[size], "object-contain shrink-0")}
+          />
+        </div>
+        {showTagline && (
+          <span
+            className={cn(
+              "text-[10px] font-medium tracking-wide mt-0.5",
+              inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
+            )}
+          >
+            Learn Skills. Build Careers.
+          </span>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className={cn("inline-flex items-center gap-2.5 select-none", className)}>
+      <div
+        className={cn(
+          "inline-flex items-center justify-center rounded-full shrink-0",
+          inverted ? "bg-white p-1 shadow-sm" : "dark:bg-white dark:p-1"
+        )}
+      >
+        <img
+          src="/brand/logo-circle-arrow-emblem.png"
+          alt="GRiNDiT UP"
+          className={cn(iconSizes[size], "object-contain shrink-0")}
+        />
+      </div>
+      <div className="flex flex-col leading-none">
+        <span
+          style={{ fontFamily: "'Plus Jakarta Sans', 'Outfit', 'Poppins', sans-serif" }}
+          className={cn(
+            "font-extrabold tracking-tight leading-none",
+            textSizes[size],
+            inverted ? "text-white" : "text-slate-950 dark:text-white"
+          )}
+        >
+          GR<span className="text-[#EB6133]">i</span>ND
+          <span className="text-[#EB6133]">i</span>T{" "}
+          <span>UP</span>
         </span>
-      )}
+        {showTagline && (
+          <span
+            className={cn(
+              "text-[10px] font-medium tracking-wide mt-1",
+              inverted ? "text-slate-300" : "text-slate-500 dark:text-slate-400"
+            )}
+          >
+            Learn Skills. Build Careers.
+          </span>
+        )}
+      </div>
     </div>
   );
 }

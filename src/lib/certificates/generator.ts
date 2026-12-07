@@ -79,9 +79,26 @@ export async function renderCertificatePdfBuffer(params: {
     doc.rect(20, 34, w - 40, 4).fill("#06b6d4");
 
     // Header
+    const spiralEmblemPath = path.join(process.cwd(), "public", "brand", "logo-circle-arrow-emblem.png");
     const arrowLogoPath = path.join(process.cwd(), "public", "brand", "logo-arrow-hd.png");
     const brandIconPath = path.join(process.cwd(), "public", "brand", "logo-icon.png");
-    if (fs.existsSync(arrowLogoPath)) {
+    if (fs.existsSync(spiralEmblemPath)) {
+      doc.image(spiralEmblemPath, 54, 48, { width: 40, height: 40 });
+      doc
+        .fillColor("#1e1b4b")
+        .font("Helvetica-Bold")
+        .fontSize(26)
+        .text("GRiNDiT UP", 102, 54, { continued: true })
+        .fillColor("#EB6133")
+        .fontSize(13)
+        .text("   EDTECH & CAREER ACADEMY", { align: "left" });
+
+      doc
+        .fillColor("#475569")
+        .font("Helvetica")
+        .fontSize(10)
+        .text("Learn Skills. Build Careers. Shape Your Future.", 102, 86);
+    } else if (fs.existsSync(arrowLogoPath)) {
       doc.image(arrowLogoPath, 54, 48, { width: 136 });
       doc
         .fillColor("#F1593A")
