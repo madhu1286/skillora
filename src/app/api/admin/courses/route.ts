@@ -203,6 +203,7 @@ export async function PATCH(req: NextRequest) {
           courseId,
         ]
       );
+      revalidatePublicPages();
     } else if (action === "add_prerequisite" && prerequisiteCourseId) {
       await query(
         `INSERT INTO course_prerequisites (course_id, prerequisite_course_id)

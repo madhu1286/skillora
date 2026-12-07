@@ -95,6 +95,7 @@ interface AdminData {
     duration: string;
     course_type: string;
     fee_amount: string;
+    instructor_id?: string | null;
     instructor_name: string | null;
     mentor_id?: string | null;
     mentor_name?: string | null;
@@ -1182,11 +1183,51 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         </Badge>
                       </div>
                       <h4 className="font-bold text-base mt-1">{c.title}</h4>
-                      <p className="text-xs text-slate-500">
-                        {c.duration} • {formatCurrency(c.fee_amount)} • Instructor:{" "}
-                        {c.instructor_name || "Unassigned"} • Mentor:{" "}
-                        <strong>{c.mentor_name || "Unassigned"}</strong>
-                      </p>
+                      <div className="text-xs text-slate-500 flex flex-wrap items-center gap-x-2 gap-y-1 mt-0.5">
+                        <span>
+                          {c.duration} • {formatCurrency(c.fee_amount)} • Instructor:{" "}
+                          {c.instructor_name ? (
+                            <strong>{c.instructor_name}</strong>
+                          ) : (
+                            <span className="inline-flex items-center gap-1.5">
+                              <span className="text-amber-600 dark:text-amber-400 font-semibold">
+                                Unassigned
+                              </span>
+                              <Select
+                                aria-label={`Select Faculty for ${c.title}`}
+                                value=""
+                                onChange={(e) => {
+                                  const fid = e.target.value;
+                                  if (!fid) return;
+                                  void runAction(
+                                    "/api/admin/courses",
+                                    "PATCH",
+                                    {
+                                      courseId: c.id,
+                                      action: "update_settings",
+                                      instructorId: fid,
+                                    },
+                                    "Faculty Assigned to Course"
+                                  );
+                                }}
+                                className="h-7 w-44 text-[11px] inline-block"
+                              >
+                                <option value="">Select Faculty...</option>
+                                {data.users
+                                  .filter((u) => u.role === "faculty" || u.role === "staff")
+                                  .map((s) => (
+                                    <option key={s.id} value={s.id}>
+                                      {s.full_name} ({s.role})
+                                    </option>
+                                  ))}
+                              </Select>
+                            </span>
+                          )}
+                        </span>
+                        <span>
+                          • Mentor: <strong>{c.mentor_name || "Unassigned"}</strong>
+                        </span>
+                      </div>
                     </div>
                     <div className="flex flex-wrap gap-2">
                       {c.status === "pending_approval" && (
