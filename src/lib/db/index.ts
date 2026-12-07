@@ -94,6 +94,7 @@ const SCHEMA_COMPAT_MIGRATIONS = `
   ALTER TABLE faculty_profiles ADD COLUMN IF NOT EXISTS id_card_url TEXT;
   ALTER TABLE courses ADD COLUMN IF NOT EXISTS module_count INTEGER NOT NULL DEFAULT 0;
   ALTER TABLE courses ADD COLUMN IF NOT EXISTS whatsapp_group_link TEXT;
+  ALTER TABLE course_modules ADD COLUMN IF NOT EXISTS week_number INTEGER;
   ALTER TABLE workshops ADD COLUMN IF NOT EXISTS whatsapp_group_link TEXT;
   ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS participant_name TEXT;
   ALTER TABLE workshop_registrations ADD COLUMN IF NOT EXISTS participant_email TEXT;

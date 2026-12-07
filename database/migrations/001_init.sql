@@ -144,6 +144,7 @@ CREATE INDEX IF NOT EXISTS idx_courses_instructor ON courses(instructor_id);
 CREATE TABLE IF NOT EXISTS course_modules (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  week_number INTEGER,
   module_order INTEGER NOT NULL,
   title TEXT NOT NULL,
   description TEXT,

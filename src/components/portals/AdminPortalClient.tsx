@@ -1210,6 +1210,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                                 modules: (cur.modules || []).map(
                                   (m: {
                                     id?: string;
+                                    weekNumber?: number;
                                     title: string;
                                     description?: string;
                                     durationMinutes?: number;
@@ -1246,6 +1247,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                                     } | null;
                                   }) => ({
                                     id: m.id,
+                                    weekNumber: m.weekNumber,
                                     title: m.title,
                                     description: m.description || "",
                                     durationMinutes: m.durationMinutes || 45,

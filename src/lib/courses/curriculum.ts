@@ -44,6 +44,7 @@ export const moduleQuizInputSchema = z.object({
 
 export const moduleInputSchema = z.object({
   id: z.string().uuid().optional(),
+  weekNumber: z.number().int().min(1).max(52).optional(),
   title: z.string().min(2, "Module title is required"),
   description: z.string().default(""),
   durationMinutes: z.number().int().min(5).max(1200).default(45),
@@ -53,6 +54,7 @@ export const moduleInputSchema = z.object({
 });
 
 export const curriculumPayloadSchema = z.object({
+  weekCount: z.number().int().min(0).max(26).optional(),
   moduleCount: z.number().int().min(0).max(50).optional(),
   modules: z.array(moduleInputSchema).default([]),
   finalAssessment: moduleQuizInputSchema.optional().nullable(),
@@ -82,15 +84,23 @@ export function buildDefaultModuleQuizQuestions(moduleTitle: string): z.infer<ty
 }
 
 /**
- * Generates 15 to 20 course-wide final assessment questions across Quiz, Text-Based, Programming, or Mixed formats.
+ * Generates 20 (or 15-20) final assessment questions drawn directly from the topics across all course modules.
  */
 export function buildDefaultFinalAssessmentQuestions(
   courseTitle: string,
-  count = 15,
-  mode: "quiz" | "text" | "programming" | "mixed" = "quiz"
+  count = 20,
+  mode: "quiz" | "text" | "programming" | "mixed" = "quiz",
+  moduleTopics: Array<{ title: string; weekNumber?: number }> = []
 ): z.infer<typeof quizQuestionInputSchema>[] {
   const safeCount = Math.max(15, Math.min(20, count));
+  const topics =
+    moduleTopics.length > 0
+      ? moduleTopics
+      : [{ title: `${courseTitle} Core Architecture`, weekNumber: 1 }];
+
   return Array.from({ length: safeCount }, (_, idx) => {
+    const topic = topics[idx % topics.length];
+    const weekLabel = topic.weekNumber ? `Week ${topic.weekNumber}` : `Topic ${(idx % topics.length) + 1}`;
     const qType: "quiz" | "text" | "programming" =
       mode === "mixed"
         ? idx % 3 === 0
@@ -103,45 +113,44 @@ export function buildDefaultFinalAssessmentQuestions(
     if (qType === "programming") {
       return {
         questionType: "programming" as const,
-        questionText: `${courseTitle} Final Coding Challenge ${idx + 1}: Write a function solveChallenge(input) that validates the input and returns the processed output.`,
+        questionText: `${weekLabel} (${topic.title}) — Q${idx + 1}: Write a function implementing a core ${topic.title} check with proper validation and clean return value.`,
         options: [],
         correctOptionIndex: 0,
         programmingLanguage: "javascript",
-        starterCode: `function solveChallenge(input) {\n  // Write your solution for ${courseTitle}\n  return input;\n}`,
+        starterCode: `function applyTopicConcept(input) {\n  // Apply ${topic.title} concepts\n  return input;\n}`,
         expectedKeywords: ["function", "return"],
-        referenceAnswer: `function solveChallenge(input) {\n  if (!input) return null;\n  return input;\n}`,
-        explanation: "Ensure edge-case validation and a clean return value.",
-        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+        referenceAnswer: `function applyTopicConcept(input) {\n  if (!input) return null;\n  return input;\n}`,
+        explanation: `Applies key engineering principles from ${topic.title} (${weekLabel}).`,
+        difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
       };
     }
 
     if (qType === "text") {
       return {
         questionType: "text" as const,
-        questionText: `${courseTitle} Final Written Question ${idx + 1}: Explain the key architecture decision, trade-offs, and validation steps you would apply in a real project.`,
+        questionText: `${weekLabel} (${topic.title}) — Q${idx + 1}: Explain how the core concept in ${topic.title} works and how you validate edge cases in practice.`,
         options: [],
         correctOptionIndex: 0,
-        expectedKeywords: ["validation", "error", "design"],
-        referenceAnswer:
-          "Describe input validation, clear architecture boundaries, error handling, and verification.",
-        explanation: "Highlight architectural clarity, edge cases, and verification.",
-        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+        expectedKeywords: ["validation", "design", "concept"],
+        referenceAnswer: `Explain the workflow, trade-offs, and validation steps taught in ${topic.title}.`,
+        explanation: `Tests practical comprehension of ${topic.title} from ${weekLabel}.`,
+        difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
       };
     }
 
     return {
       questionType: "quiz" as const,
-      questionText: `${courseTitle} Final Assessment Q${idx + 1}: Which engineering choice reflects best practices taught across the course modules?`,
+      questionText: `Final Concept ${idx + 1} (${weekLabel} • ${topic.title}): Which practice reflects the core principle taught in ${topic.title}?`,
       options: [
-        `Validate inputs cleanly and apply the modular pattern from ${courseTitle}`,
-        "Bypass tests and ignore error states in production",
-        "Expose database credentials in client-side components",
-        "Skip code review and deploy without schema checks",
+        `Apply the validated architecture and workflow from ${topic.title}`,
+        "Bypass edge-case validation and deploy directly without testing",
+        "Expose internal credentials and skip structured checks",
+        "Ignore modular design and error handling",
       ],
       correctOptionIndex: 0,
       expectedKeywords: [],
-      explanation: `Consistent validation and modular structure from ${courseTitle} prevents production issues.`,
-      difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      explanation: `Review ${topic.title} (${weekLabel}) for this core concept.`,
+      difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
     };
   });
 }
@@ -160,12 +169,13 @@ export async function getCourseCurriculum(courseId: string) {
   const [modulesRes, lessonsRes, examsRes, assignmentsRes] = await Promise.all([
     query<{
       id: string;
+      week_number: number | null;
       module_order: number;
       title: string;
       description: string | null;
       estimated_minutes: number;
     }>(
-      `SELECT id, module_order, title, description, estimated_minutes
+      `SELECT id, week_number, module_order, title, description, estimated_minutes
        FROM course_modules
        WHERE course_id = $1
        ORDER BY module_order ASC`,
@@ -305,6 +315,7 @@ export async function getCourseCurriculum(courseId: string) {
 
     return {
       id: m.id,
+      weekNumber: m.week_number ?? Math.ceil(m.module_order / 2),
       title: m.title,
       description: m.description || "",
       durationMinutes: m.estimated_minutes || 45,
@@ -463,15 +474,16 @@ export async function saveCourseCurriculum(
   for (let mIdx = 0; mIdx < payload.modules.length; mIdx++) {
     const mod = payload.modules[mIdx];
     const moduleOrder = mIdx + 1;
+    const weekNumber = mod.weekNumber ?? Math.ceil(moduleOrder / 2);
     let moduleId: string | undefined;
 
     if (mod.id) {
       const existing = await queryOne<{ id: string }>(
         `UPDATE course_modules
-         SET module_order = $1, title = $2, description = $3, estimated_minutes = $4, updated_at = NOW()
-         WHERE id = $5 AND course_id = $6
+         SET week_number = $1, module_order = $2, title = $3, description = $4, estimated_minutes = $5, updated_at = NOW()
+         WHERE id = $6 AND course_id = $7
          RETURNING id`,
-        [moduleOrder, mod.title, mod.description || "", mod.durationMinutes || 45, mod.id, courseId]
+        [weekNumber, moduleOrder, mod.title, mod.description || "", mod.durationMinutes || 45, mod.id, courseId]
       );
       moduleId = existing?.id;
     }
@@ -484,17 +496,17 @@ export async function saveCourseCurriculum(
       if (byOrder) {
         await query(
           `UPDATE course_modules
-           SET title = $1, description = $2, estimated_minutes = $3, updated_at = NOW()
-           WHERE id = $4`,
-          [mod.title, mod.description || "", mod.durationMinutes || 45, byOrder.id]
+           SET week_number = $1, title = $2, description = $3, estimated_minutes = $4, updated_at = NOW()
+           WHERE id = $5`,
+          [weekNumber, mod.title, mod.description || "", mod.durationMinutes || 45, byOrder.id]
         );
         moduleId = byOrder.id;
       } else {
         const inserted = await queryOne<{ id: string }>(
-          `INSERT INTO course_modules (course_id, module_order, title, description, estimated_minutes)
-           VALUES ($1, $2, $3, $4, $5)
+          `INSERT INTO course_modules (course_id, week_number, module_order, title, description, estimated_minutes)
+           VALUES ($1, $2, $3, $4, $5, $6)
            RETURNING id`,
-          [courseId, moduleOrder, mod.title, mod.description || "", mod.durationMinutes || 45]
+          [courseId, weekNumber, moduleOrder, mod.title, mod.description || "", mod.durationMinutes || 45]
         );
         moduleId = inserted!.id;
       }

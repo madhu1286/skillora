@@ -10,6 +10,8 @@ import {
   BookOpen,
   Camera,
   CheckCircle2,
+  ChevronDown,
+  ChevronRight,
   Clock,
   Download,
   FileText,
@@ -45,6 +47,7 @@ interface LmsPayload {
   modules: Array<{
     id: string;
     module_order: number;
+    week_number?: number | null;
     title: string;
     description: string;
     introduction: string;
@@ -175,6 +178,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [activeModuleIdx, setActiveModuleIdx] = useState(0);
+  const [expandedWeek, setExpandedWeek] = useState<number>(1);
   const [activeSubmoduleIdx, setActiveSubmoduleIdx] = useState(0);
   const [subTab, setSubTab] = useState<
     "learn" | "practice" | "exam" | "assignments" | "forum" | "certificate"
@@ -462,6 +466,55 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     return items.length === 0 || items.every((l) => completedLessonIds.has(l.id));
   };
 
+  const getModuleWeekNumber = (m: LmsPayload["modules"][number], fallbackIdx: number) =>
+    m.week_number && m.week_number > 0 ? m.week_number : Math.floor(fallbackIdx / 2) + 1;
+
+  const weekNumbers = Array.from(
+    new Set(data.modules.map((m, idx) => getModuleWeekNumber(m, idx)))
+  ).sort((a, b) => a - b);
+
+  const weekGroups = weekNumbers.map((weekNum) => {
+    const modulesInWeek = data.modules
+      .map((m, idx) => ({ module: m, idx }))
+      .filter(({ module, idx }) => getModuleWeekNumber(module, idx) === weekNum);
+
+    let totalUnits = 0;
+    let doneUnits = 0;
+    for (const { module } of modulesInWeek) {
+      const mLessons = data.lessons.filter((l) => l.module_id === module.id);
+      const mQuiz = data.examinations.find((e) => e.module_id === module.id && !e.is_final_exam);
+      const mDoneLessons = mLessons.filter((l) => completedLessonIds.has(l.id)).length;
+      const mQuizPassed = mQuiz
+        ? data.attempts.some((a) => a.exam_id === mQuiz.id && a.passed)
+        : false;
+      totalUnits += mLessons.length + (mQuiz ? 1 : 0);
+      doneUnits += mDoneLessons + (mQuizPassed ? 1 : 0);
+    }
+
+    const percent = totalUnits > 0 ? Math.round((doneUnits / totalUnits) * 100) : 0;
+    const isComplete = totalUnits > 0 && doneUnits >= totalUnits;
+    return { weekNum, modulesInWeek, totalUnits, doneUnits, percent, isComplete };
+  });
+
+  const nonFinalExams = data.examinations.filter((e) => !e.is_final_exam);
+  const allWeeklyQuizzesPassed =
+    nonFinalExams.length === 0 ||
+    nonFinalExams.every((ex) => data.attempts.some((a) => a.exam_id === ex.id && a.passed));
+  const allCourseLessonsDone =
+    data.eligibility.details.totalLessons === 0 ||
+    data.eligibility.details.lessonsCompleted >= data.eligibility.details.totalLessons;
+  const allWeeksDone = allCourseLessonsDone && allWeeklyQuizzesPassed;
+
+  const overallCourseUnits =
+    weekGroups.reduce((sum, w) => sum + w.totalUnits, 0) + finalCourseExams.length;
+  const overallCourseDoneUnits =
+    weekGroups.reduce((sum, w) => sum + w.doneUnits, 0) +
+    finalCourseExams.filter((fe) => data.attempts.some((a) => a.exam_id === fe.id && a.passed)).length;
+  const overallCompletionPct =
+    overallCourseUnits > 0
+      ? Math.round((overallCourseDoneUnits / overallCourseUnits) * 100)
+      : Number(data.enrollment?.progress_percent ?? 0) || 0;
+
   const moduleAssignments = data.assignments.filter((a) => a.module_id !== null);
   const finalAssignments = data.assignments.filter((a) => a.module_id === null);
 
@@ -486,22 +539,50 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     }
 
     if (modOwnExams.length > 0) {
+      setExamFilter("all");
       setSubTab("exam");
       toast({
         type: "info",
         title: "Module Submodules Finished",
-        description: `Proceed to the ${activeMod?.title} Quiz (10 questions).`,
+        description: `Proceed to the ${activeMod?.title} Quiz.`,
       });
       return;
     }
 
     if (activeModuleIdx + 1 < data.modules.length) {
-      setActiveModuleIdx(activeModuleIdx + 1);
+      const nextIdx = activeModuleIdx + 1;
+      const nextMod = data.modules[nextIdx];
+      const nextWeek = getModuleWeekNumber(nextMod, nextIdx);
+      const nextLessons = data.lessons.filter((l) => l.module_id === nextMod.id);
+      const nextQuiz = data.examinations.find((e) => e.module_id === nextMod.id && !e.is_final_exam);
+      setExpandedWeek(nextWeek);
+      setActiveModuleIdx(nextIdx);
       setActiveSubmoduleIdx(0);
-      setSubTab("learn");
+      if (nextQuiz && nextLessons.length === 0) {
+        setExamFilter("all");
+        setSubTab("exam");
+        toast({
+          type: "info",
+          title: `Week ${nextWeek} Topic Quiz Unlocked`,
+          description: `Complete ${nextMod.title} to finish Week ${nextWeek}.`,
+        });
+      } else {
+        setSubTab("learn");
+        toast({
+          type: "success",
+          title: `Moving to Week ${nextWeek} • ${nextMod.title}`,
+        });
+      }
+      return;
+    }
+
+    if (finalCourseExams.length > 0) {
+      setExamFilter("final");
+      setSubTab("exam");
       toast({
-        type: "success",
-        title: `Moving to Module ${activeModuleIdx + 2}`,
+        type: "info",
+        title: "All Weeks Completed",
+        description: "Proceed to the Final Assessment (20 Quiz Concepts)!",
       });
       return;
     }
@@ -564,141 +645,255 @@ export function CourseLmsClient({ slug }: { slug: string }) {
       </header>
 
       <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Module & Submodule Sidebar */}
+        {/* Weekly 2-Module Sidebar */}
         <aside className="lg:col-span-3 space-y-3">
-          <Card className="p-4 space-y-2">
-            <p className="text-xs font-bold uppercase text-slate-500 px-2">
-              Course Modules ({data.modules.length})
-            </p>
-            {data.modules.map((m, idx) => {
-              const mLessons = data.lessons.filter((l) => l.module_id === m.id);
-              const mDone = mLessons.filter((l) => completedLessonIds.has(l.id)).length;
-              const mQuiz = data.examinations.find((e) => e.module_id === m.id && !e.is_final_exam);
-              const mQuizPassed = mQuiz
-                ? data.attempts.some((a) => a.exam_id === mQuiz.id && a.passed)
-                : false;
-              const mAssign = data.assignments.find((a) => a.module_id === m.id);
-              const mAssignDone = mAssign
-                ? data.submissions.some((s) => s.assignment_id === mAssign.id && s.status !== "rejected")
-                : false;
-              const isSelected = idx === activeModuleIdx;
+          <Card className="p-4 space-y-3">
+            <div className="space-y-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                  Weekly Roadmap ({weekGroups.length} {weekGroups.length === 1 ? "Week" : "Weeks"})
+                </p>
+                <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                  {overallCompletionPct}%
+                </span>
+              </div>
+              <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div
+                  className="h-full rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all"
+                  style={{ width: `${Math.min(100, overallCompletionPct)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-slate-500">
+                2 modules per week • Module 2 is topic quiz
+              </p>
+            </div>
 
-              return (
-                <div key={m.id} className="space-y-1">
-                  <button
-                    onClick={() => {
-                      setActiveModuleIdx(idx);
-                      setActiveSubmoduleIdx(0);
-                      setSubTab("learn");
-                      setPracticeResult(null);
-                      setExamOutcome(null);
-                    }}
-                    className={`w-full text-left rounded-xl px-3 py-2.5 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
-                      isSelected
-                        ? "bg-violet-600 text-white"
-                        : "hover:bg-slate-100 dark:hover:bg-slate-800"
+            <div className="space-y-2">
+              {weekGroups.map((week) => {
+                const isWeekExpanded = expandedWeek === week.weekNum;
+                const weekContainsActive = week.modulesInWeek.some(({ idx }) => idx === activeModuleIdx);
+
+                return (
+                  <div
+                    key={week.weekNum}
+                    className={`rounded-xl border transition-colors ${
+                      weekContainsActive
+                        ? "border-violet-300 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20"
+                        : "border-slate-200 dark:border-slate-800"
                     }`}
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <span className="h-6 w-6 rounded-lg bg-white/15 flex items-center justify-center shrink-0">
-                        {m.module_order}
-                      </span>
-                      <span className="truncate">{m.title}</span>
-                    </div>
-                    <span className="text-[10px] opacity-80 shrink-0">
-                      {mDone}/{mLessons.length}
-                    </span>
-                  </button>
-
-                  {isSelected && (
-                    <div className="pl-3 ml-3 border-l-2 border-violet-300 dark:border-violet-800 space-y-1 py-1">
-                      {mLessons.map((sub, sIdx) => {
-                        const subDone = completedLessonIds.has(sub.id);
-                        const isActiveSub = subTab === "learn" && sIdx === safeSubIdx;
-                        return (
-                          <button
-                            key={sub.id}
-                            onClick={() => {
-                              setActiveModuleIdx(idx);
-                              setActiveSubmoduleIdx(sIdx);
-                              setSubTab("learn");
-                            }}
-                            className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
-                              isActiveSub
-                                ? "bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200 font-bold"
-                                : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
-                            }`}
-                          >
-                            <span className="flex items-center gap-1.5 truncate">
-                              {sub.lesson_type === "video" ? (
-                                <Video className="h-3 w-3 shrink-0" />
-                              ) : sub.lesson_type === "file" ? (
-                                <Download className="h-3 w-3 shrink-0" />
-                              ) : (
-                                <FileText className="h-3 w-3 shrink-0" />
-                              )}
-                              <span className="truncate">{sub.title}</span>
-                            </span>
-                            {subDone && (
-                              <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                            )}
-                          </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setExpandedWeek((prev) =>
+                          prev === week.weekNum ? -1 : week.weekNum
                         );
-                      })}
-
-                      {mQuiz && (
-                        <button
-                          onClick={() => {
-                            setExamFilter("all");
-                            setActiveModuleIdx(idx);
-                            setSubTab("exam");
-                          }}
-                          className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
-                            subTab === "exam"
-                              ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold"
-                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                        if (!weekContainsActive && week.modulesInWeek[0]) {
+                          const firstEntry = week.modulesInWeek[0];
+                          const firstLessons = data.lessons.filter(
+                            (l) => l.module_id === firstEntry.module.id
+                          );
+                          const firstQuiz = data.examinations.find(
+                            (e) => e.module_id === firstEntry.module.id && !e.is_final_exam
+                          );
+                          setActiveModuleIdx(firstEntry.idx);
+                          setActiveSubmoduleIdx(0);
+                          setPracticeResult(null);
+                          setExamOutcome(null);
+                          setExamFilter("all");
+                          setSubTab(
+                            firstQuiz && firstLessons.length === 0 ? "exam" : "learn"
+                          );
+                        }
+                      }}
+                      className="w-full px-3 py-2.5 flex items-center justify-between gap-2 text-left cursor-pointer"
+                    >
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span
+                          className={`h-7 min-w-9 px-1.5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 border ${
+                            week.isComplete
+                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                              : week.percent > 0
+                                ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
+                                : "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          <span className="flex items-center gap-1.5 truncate">
-                            {isModuleSubmodulesComplete(m.id) ? (
-                              <Timer className="h-3 w-3 shrink-0" />
-                            ) : (
-                              <Lock className="h-3 w-3 shrink-0 text-amber-500" />
-                            )}
-                            <span>Module Quiz (10 Qs)</span>
-                          </span>
-                          {mQuizPassed && (
-                            <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                          )}
-                        </button>
+                          {week.percent}%
+                        </span>
+                        <div className="min-w-0">
+                          <p className="text-xs font-extrabold truncate">
+                            Week {week.weekNum}
+                          </p>
+                          <p className="text-[10px] text-slate-500 truncate">
+                            {week.modulesInWeek.length} {week.modulesInWeek.length === 1 ? "module" : "modules"}
+                          </p>
+                        </div>
+                      </div>
+                      {isWeekExpanded ? (
+                        <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
+                      ) : (
+                        <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
                       )}
+                    </button>
 
-                      {mAssign && (
-                        <button
-                          onClick={() => {
-                            setActiveModuleIdx(idx);
-                            setSubTab("assignments");
-                          }}
-                          className={`w-full text-left rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
-                            subTab === "assignments"
-                              ? "bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 font-bold"
-                              : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
-                          }`}
-                        >
-                          <span className="flex items-center gap-1.5 truncate">
-                            <FileText className="h-3 w-3 shrink-0" />
-                            <span>Module Assignment</span>
-                          </span>
-                          {mAssignDone && (
-                            <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
-                          )}
-                        </button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              );
-            })}
+                    {isWeekExpanded && (
+                      <div className="px-2.5 pb-2.5 space-y-1.5">
+                        {week.modulesInWeek.map(({ module: m, idx }) => {
+                          const mLessons = data.lessons.filter((l) => l.module_id === m.id);
+                          const mDone = mLessons.filter((l) => completedLessonIds.has(l.id)).length;
+                          const mQuiz = data.examinations.find(
+                            (e) => e.module_id === m.id && !e.is_final_exam
+                          );
+                          const mQuizPassed = mQuiz
+                            ? data.attempts.some((a) => a.exam_id === mQuiz.id && a.passed)
+                            : false;
+                          const mAssign = data.assignments.find((a) => a.module_id === m.id);
+                          const mAssignDone = mAssign
+                            ? data.submissions.some(
+                                (s) => s.assignment_id === mAssign.id && s.status !== "rejected"
+                              )
+                            : false;
+                          const isSelected = idx === activeModuleIdx && examFilter !== "final";
+                          const modTotal = mLessons.length + (mQuiz ? 1 : 0);
+                          const modDoneCount = mDone + (mQuizPassed ? 1 : 0);
+                          const modPct = modTotal > 0 ? Math.round((modDoneCount / modTotal) * 100) : 0;
+
+                          return (
+                            <div key={m.id} className="space-y-1">
+                              <button
+                                onClick={() => {
+                                  setExpandedWeek(week.weekNum);
+                                  setActiveModuleIdx(idx);
+                                  setActiveSubmoduleIdx(0);
+                                  setExamFilter("all");
+                                  setSubTab(mQuiz && mLessons.length === 0 ? "exam" : "learn");
+                                  setPracticeResult(null);
+                                  setExamOutcome(null);
+                                }}
+                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                                  isSelected
+                                    ? "bg-violet-600 text-white shadow-sm"
+                                    : "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800"
+                                }`}
+                              >
+                                <div className="flex items-center gap-2 min-w-0">
+                                  <span
+                                    className={`h-5 px-1.5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0 ${
+                                      isSelected
+                                        ? "bg-white/20 text-white"
+                                        : mQuiz && mLessons.length === 0
+                                          ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                          : "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                                    }`}
+                                  >
+                                    M{m.module_order}
+                                  </span>
+                                  <span className="truncate">{m.title}</span>
+                                </div>
+                                <span className="text-[10px] opacity-85 shrink-0 font-bold">
+                                  {modPct}%
+                                </span>
+                              </button>
+
+                              {isSelected && (
+                                <div className="pl-2.5 ml-2 border-l-2 border-violet-300 dark:border-violet-800 space-y-1 py-0.5">
+                                  {mLessons.map((sub, sIdx) => {
+                                    const subDone = completedLessonIds.has(sub.id);
+                                    const isActiveSub = subTab === "learn" && sIdx === safeSubIdx;
+                                    return (
+                                      <button
+                                        key={sub.id}
+                                        onClick={() => {
+                                          setActiveModuleIdx(idx);
+                                          setActiveSubmoduleIdx(sIdx);
+                                          setExamFilter("all");
+                                          setSubTab("learn");
+                                        }}
+                                        className={`w-full text-left rounded-lg px-2 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                                          isActiveSub
+                                            ? "bg-cyan-50 dark:bg-cyan-950/50 text-cyan-800 dark:text-cyan-200 font-bold"
+                                            : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                                        }`}
+                                      >
+                                        <span className="flex items-center gap-1.5 truncate">
+                                          {sub.lesson_type === "video" ? (
+                                            <Video className="h-3 w-3 shrink-0" />
+                                          ) : sub.lesson_type === "file" ? (
+                                            <Download className="h-3 w-3 shrink-0" />
+                                          ) : (
+                                            <FileText className="h-3 w-3 shrink-0" />
+                                          )}
+                                          <span className="truncate">{sub.title}</span>
+                                        </span>
+                                        {subDone && (
+                                          <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                                        )}
+                                      </button>
+                                    );
+                                  })}
+
+                                  {mQuiz && (
+                                    <button
+                                      onClick={() => {
+                                        setExamFilter("all");
+                                        setActiveModuleIdx(idx);
+                                        setSubTab("exam");
+                                      }}
+                                      className={`w-full text-left rounded-lg px-2 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                                        subTab === "exam"
+                                          ? "bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-200 font-bold"
+                                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-1.5 truncate">
+                                        {isModuleSubmodulesComplete(m.id) ? (
+                                          <Timer className="h-3 w-3 shrink-0" />
+                                        ) : (
+                                          <Lock className="h-3 w-3 shrink-0 text-amber-500" />
+                                        )}
+                                        <span>
+                                          Topic Quiz (
+                                          {(mQuiz.questions || []).filter((q) => q && q.id).length} Qs)
+                                        </span>
+                                      </span>
+                                      {mQuizPassed && (
+                                        <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                                      )}
+                                    </button>
+                                  )}
+
+                                  {mAssign && (
+                                    <button
+                                      onClick={() => {
+                                        setActiveModuleIdx(idx);
+                                        setSubTab("assignments");
+                                      }}
+                                      className={`w-full text-left rounded-lg px-2 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                                        subTab === "assignments"
+                                          ? "bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 font-bold"
+                                          : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
+                                      }`}
+                                    >
+                                      <span className="flex items-center gap-1.5 truncate">
+                                        <FileText className="h-3 w-3 shrink-0" />
+                                        <span>Module Assignment</span>
+                                      </span>
+                                      {mAssignDone && (
+                                        <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                                      )}
+                                    </button>
+                                  )}
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
 
             {(finalCourseExams.length > 0 || finalAssignments.length > 0) && (
               <button
@@ -716,13 +911,17 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
                 }`}
               >
-                <span className="flex items-center gap-2">
-                  <Award className="h-4 w-4 text-cyan-500 shrink-0" />
-                  <span>
-                    Final Assignment{" "}
+                <span className="flex items-center gap-2 min-w-0">
+                  {!allWeeksDone && finalCourseExams.length > 0 ? (
+                    <Lock className="h-4 w-4 text-amber-500 shrink-0" />
+                  ) : (
+                    <Award className="h-4 w-4 text-cyan-500 shrink-0" />
+                  )}
+                  <span className="truncate">
+                    Final Assessment{" "}
                     {finalCourseExams[0]?.questions?.length
-                      ? `(${finalCourseExams[0].questions.filter((q) => q && q.id).length} Qs • 75%)`
-                      : "(75% Pass)"}
+                      ? `(${finalCourseExams[0].questions.filter((q) => q && q.id).length} Concepts)`
+                      : "(20 Concepts)"}
                   </span>
                 </span>
                 {(finalCourseExams.length > 0
@@ -744,7 +943,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {data.eligibility.details.totalLessons}
             </p>
             <p>
-              Quizzes &amp; Final (&ge;75%): {data.eligibility.details.examsPassed}/
+              Weekly Quizzes &amp; Final (&ge;75%): {data.eligibility.details.examsPassed}/
               {data.eligibility.details.totalExams}
             </p>
             <p>
@@ -753,7 +952,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {data.eligibility.details.totalModuleAssignments ?? 0}
             </p>
             <p className="text-[11px] text-slate-500">
-              75% marks required in Final Assignment to earn your Certificate.
+              Complete all weeks &amp; score 75% in the 20-concept Final Assessment to earn your Certificate.
             </p>
           </Card>
         </aside>
@@ -1199,145 +1398,223 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     const validQs = (ex.questions || []).filter((q) => q && q.id);
                     const myAttempts = data.attempts.filter((a) => a.exam_id === ex.id);
                     const passed = myAttempts.some((a) => a.passed);
-                    const allCourseLessonsDone =
-                      data.eligibility.details.totalLessons === 0 ||
-                      data.eligibility.details.lessonsCompleted >=
-                        data.eligibility.details.totalLessons;
+
+                    const exModIdx = ex.module_id
+                      ? data.modules.findIndex((m) => m.id === ex.module_id)
+                      : -1;
+                    const exMod = exModIdx >= 0 ? data.modules[exModIdx] : null;
+                    const exWeekNum = exMod && exModIdx >= 0 ? getModuleWeekNumber(exMod, exModIdx) : null;
+                    const weekTopics = ex.is_final_exam
+                      ? data.modules
+                          .filter((m) => {
+                            const hasLessons = data.lessons.some((l) => l.module_id === m.id);
+                            return hasLessons || m.module_order % 2 === 1;
+                          })
+                          .map((m, idx) => `Week ${getModuleWeekNumber(m, idx)}: ${m.title}`)
+                      : data.modules
+                          .map((m, idx) => ({ m, idx }))
+                          .filter(({ m, idx }) => getModuleWeekNumber(m, idx) === exWeekNum)
+                          .flatMap(({ m }) => {
+                            const ls = data.lessons
+                              .filter((l) => l.module_id === m.id)
+                              .map((l) => l.title);
+                            const objs = Array.isArray(m.learning_objectives)
+                              ? m.learning_objectives
+                              : [];
+                            return [m.title, ...ls, ...objs];
+                          })
+                          .filter((v, i, arr) => v && arr.indexOf(v) === i)
+                          .slice(0, 10);
+
+                    const weekLessonsDone = exWeekNum
+                      ? data.modules
+                          .map((m, idx) => ({ m, idx }))
+                          .filter(({ m, idx }) => getModuleWeekNumber(m, idx) === exWeekNum)
+                          .every(({ m }) => isModuleSubmodulesComplete(m.id))
+                      : true;
+
                     const prereqSubmodulesDone = ex.is_final_exam
-                      ? allCourseLessonsDone
-                      : !ex.module_id || isModuleSubmodulesComplete(ex.module_id);
+                      ? allWeeksDone
+                      : weekLessonsDone && (!ex.module_id || isModuleSubmodulesComplete(ex.module_id));
+
                     return (
-                      <Card key={ex.id} className="p-6 space-y-4">
-                        <div className="flex flex-wrap items-center justify-between gap-2">
-                          <div>
-                            <Badge variant={ex.is_final_exam || ex.camera_required ? "purple" : "cyan"}>
-                              {ex.is_final_exam
-                                ? "Final Course Assignment (75% for Certificate)"
-                                : "Evaluated Module Quiz"}
-                            </Badge>
-                            <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
-                            <p className="text-xs text-slate-500 mt-1">
-                              {validQs.length} questions • {ex.duration_minutes} min timer •{" "}
-                              <strong>{ex.pass_percentage || "75"}% marks required to pass</strong> • Attempts: {myAttempts.length}/{ex.max_attempts}
-                            </p>
+                      <div key={ex.id} className="space-y-4">
+                        <Card className="p-6 space-y-4">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div>
+                              <Badge variant={ex.is_final_exam || ex.camera_required ? "purple" : "cyan"}>
+                                {ex.is_final_exam
+                                  ? `Final Course Assessment (${validQs.length} Concepts • 75% for Certificate)`
+                                  : `Week ${exWeekNum ?? Math.ceil((exMod?.module_order ?? 2) / 2)} Topic Quiz`}
+                              </Badge>
+                              <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
+                              <p className="text-xs text-slate-500 mt-1">
+                                {validQs.length} questions • {ex.duration_minutes} min timer •{" "}
+                                <strong>{ex.pass_percentage || "75"}% marks required to pass</strong> • Attempts:{" "}
+                                {myAttempts.length}/{ex.max_attempts}
+                              </p>
+                            </div>
+                            {passed && <Badge variant="success">PASSED</Badge>}
                           </div>
-                          {passed && <Badge variant="success">PASSED</Badge>}
-                        </div>
 
-                        {!prereqSubmodulesDone && (
-                          <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
-                            <Lock className="h-4 w-4 shrink-0" />
-                            <span>
-                              {ex.is_final_exam
-                                ? "Complete all module submodules first to unlock this Final Assignment assessment."
-                                : "Complete all submodules in this module first to unlock this module quiz."}
-                            </span>
+                          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 text-xs">
+                            <div className="space-y-2">
+                              <p className="font-bold text-slate-800 dark:text-slate-100">
+                                {ex.is_final_exam
+                                  ? "Topics Covered Across All Weeks:"
+                                  : "Topics Covered:"}
+                              </p>
+                              <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
+                                {(weekTopics.length > 0
+                                  ? weekTopics
+                                  : [ex.title, data.course.title]
+                                ).map((topic, tIdx) => (
+                                  <li key={tIdx}>{topic}</li>
+                                ))}
+                              </ul>
+                            </div>
+                            <div className="space-y-2">
+                              <p className="font-bold text-slate-800 dark:text-slate-100">
+                                Tips for Success:
+                              </p>
+                              <ul className="list-disc pl-4 space-y-1 text-slate-600 dark:text-slate-300">
+                                <li>
+                                  <strong>Read Carefully:</strong> Pay close attention to the wording of each question and its options.
+                                </li>
+                                <li>
+                                  <strong>Review Week Content:</strong> Revisit your weekly topic lessons if you need a refresher before starting.
+                                </li>
+                                <li>
+                                  <strong>Understand Concepts:</strong> Focus on applying the core principles from the modules rather than guessing.
+                                </li>
+                                <li>
+                                  <strong>Manage Your Time:</strong> Allocate your time evenly across all {validQs.length} questions.
+                                </li>
+                              </ul>
+                            </div>
                           </div>
-                        )}
 
-                        {ex.camera_required && (
-                          <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/30 p-4 space-y-3 text-xs">
-                            <p className="font-bold flex items-center gap-1.5 text-sm">
-                              <Camera className="h-4 w-4 text-violet-600" />
-                              Consent-Based Camera Identity Verification
-                            </p>
-                            <p className="text-slate-600 dark:text-slate-300">
-                              <strong>Privacy & Data Retention:</strong> Grindit Up never secretly records students or stores continuous video. Only one initial verification image (if Camera Mode is chosen) and focus interruption timestamps are stored for optional Admin review. Camera verification is never used as automatic proof of cheating.
-                            </p>
-                            <div className="flex flex-wrap gap-3">
-                              <label className="flex items-center gap-1.5 font-semibold">
-                                <input
-                                  type="radio"
-                                  checked={verificationMethod === "camera"}
-                                  onChange={() => setVerificationMethod("camera")}
+                          {!prereqSubmodulesDone && (
+                            <div className="rounded-xl border border-amber-300 dark:border-amber-800 bg-amber-50 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                              <Lock className="h-4 w-4 shrink-0" />
+                              <span>
+                                {ex.is_final_exam
+                                  ? "Complete all weekly topic modules and pass all weekly quizzes first to unlock this 20-concept Final Assessment."
+                                  : `Complete all submodules in Week ${exWeekNum ?? ""} first to unlock this topic quiz.`}
+                              </span>
+                            </div>
+                          )}
+
+                          {ex.camera_required && (
+                            <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/30 p-4 space-y-3 text-xs">
+                              <p className="font-bold flex items-center gap-1.5 text-sm">
+                                <Camera className="h-4 w-4 text-violet-600" />
+                                Consent-Based Camera Identity Verification
+                              </p>
+                              <p className="text-slate-600 dark:text-slate-300">
+                                <strong>Privacy & Data Retention:</strong> Grindit Up never secretly records students or stores continuous video. Only one initial verification image (if Camera Mode is chosen) and focus interruption timestamps are stored for optional Admin review. Camera verification is never used as automatic proof of cheating.
+                              </p>
+                              <div className="flex flex-wrap gap-3">
+                                <label className="flex items-center gap-1.5 font-semibold">
+                                  <input
+                                    type="radio"
+                                    checked={verificationMethod === "camera"}
+                                    onChange={() => setVerificationMethod("camera")}
+                                  />
+                                  Camera Verification
+                                </label>
+                                <label className="flex items-center gap-1.5 font-semibold">
+                                  <input
+                                    type="radio"
+                                    checked={verificationMethod === "alternative_proctor_code"}
+                                    onChange={() => setVerificationMethod("alternative_proctor_code")}
+                                  />
+                                  Alternative Method (Proctor / Mentor Code)
+                                </label>
+                              </div>
+
+                              {verificationMethod === "camera" ? (
+                                <div className="space-y-2">
+                                  <div className="flex flex-wrap gap-2">
+                                    <Button type="button" size="sm" variant="outline" onClick={startCameraPreview}>
+                                      Enable Camera Preview
+                                    </Button>
+                                    {cameraActive && (
+                                      <Button type="button" size="sm" variant="cyan" onClick={captureSnapshot}>
+                                        Capture Verification Photo
+                                      </Button>
+                                    )}
+                                  </div>
+                                  <div className="flex gap-3 items-center">
+                                    <video
+                                      ref={videoRef}
+                                      autoPlay
+                                      muted
+                                      playsInline
+                                      className={`h-28 w-40 rounded-xl bg-black object-cover ${cameraActive ? "block" : "hidden"}`}
+                                    />
+                                    {snapshotUrl && (
+                                      <img
+                                        src={snapshotUrl}
+                                        alt="Initial verification snapshot"
+                                        className="h-28 w-40 rounded-xl object-cover border-2 border-emerald-500"
+                                      />
+                                    )}
+                                  </div>
+                                </div>
+                              ) : (
+                                <Input
+                                  placeholder="Enter Proctor Verification Code (e.g. PROCTOR-2026)"
+                                  value={proctorCode}
+                                  onChange={(e) => setProctorCode(e.target.value)}
                                 />
-                                Camera Verification
-                              </label>
-                              <label className="flex items-center gap-1.5 font-semibold">
+                              )}
+
+                              <label className="flex items-center gap-2 font-semibold">
                                 <input
-                                  type="radio"
-                                  checked={verificationMethod === "alternative_proctor_code"}
-                                  onChange={() => setVerificationMethod("alternative_proctor_code")}
+                                  type="checkbox"
+                                  checked={cameraConsent}
+                                  onChange={(e) => setCameraConsent(e.target.checked)}
                                 />
-                                Alternative Method (Proctor / Mentor Code)
+                                I explicitly consent to this assessment verification process and privacy policy.
                               </label>
                             </div>
+                          )}
 
-                            {verificationMethod === "camera" ? (
-                              <div className="space-y-2">
-                                <div className="flex flex-wrap gap-2">
-                                  <Button type="button" size="sm" variant="outline" onClick={startCameraPreview}>
-                                    Enable Camera Preview
-                                  </Button>
-                                  {cameraActive && (
-                                    <Button type="button" size="sm" variant="cyan" onClick={captureSnapshot}>
-                                      Capture Verification Photo
-                                    </Button>
-                                  )}
-                                </div>
-                                <div className="flex gap-3 items-center">
-                                  <video
-                                    ref={videoRef}
-                                    autoPlay
-                                    muted
-                                    playsInline
-                                    className={`h-28 w-40 rounded-xl bg-black object-cover ${cameraActive ? "block" : "hidden"}`}
-                                  />
-                                  {snapshotUrl && (
-                                    <img
-                                      src={snapshotUrl}
-                                      alt="Initial verification snapshot"
-                                      className="h-28 w-40 rounded-xl object-cover border-2 border-emerald-500"
-                                    />
-                                  )}
-                                </div>
-                              </div>
-                            ) : (
-                              <Input
-                                placeholder="Enter Proctor Verification Code (e.g. PROCTOR-2026)"
-                                value={proctorCode}
-                                onChange={(e) => setProctorCode(e.target.value)}
-                              />
-                            )}
-
-                            <label className="flex items-center gap-2 font-semibold">
-                              <input
-                                type="checkbox"
-                                checked={cameraConsent}
-                                onChange={(e) => setCameraConsent(e.target.checked)}
-                              />
-                              I explicitly consent to this assessment verification process and privacy policy.
-                            </label>
+                          <div className="rounded-xl border border-violet-200 dark:border-violet-800/70 bg-gradient-to-br from-violet-50/60 to-cyan-50/40 dark:from-violet-950/30 dark:to-cyan-950/20 p-5 text-center space-y-2.5">
+                            <p className="text-base font-extrabold">Ready to Start the Assessment?</p>
+                            <p className="text-xs text-slate-600 dark:text-slate-300">
+                              Once you start, you have <strong>{ex.duration_minutes} minutes</strong> to complete {validQs.length} questions ({ex.pass_percentage || "75"}% passing score).
+                            </p>
+                            <Button
+                              disabled={!prereqSubmodulesDone || validQs.length === 0}
+                              onClick={() => beginExam(ex)}
+                            >
+                              {myAttempts.length > 0
+                                ? ex.is_final_exam
+                                  ? "Retake Final Assessment"
+                                  : "Start Retake Quiz"
+                                : ex.is_final_exam
+                                  ? "Start Final Assessment"
+                                  : "Start Quiz"}
+                            </Button>
                           </div>
-                        )}
 
-                        <Button
-                          disabled={!prereqSubmodulesDone || validQs.length === 0}
-                          onClick={() => beginExam(ex)}
-                        >
-                          {myAttempts.length > 0
-                            ? ex.is_final_exam
-                              ? "Retake Final Assignment"
-                              : "Start Retake Quiz"
-                            : ex.is_final_exam
-                              ? "Start Final Assignment"
-                              : "Start Module Quiz"}
-                        </Button>
-
-                        {myAttempts.length > 0 && (
-                          <div className="pt-2 space-y-1 text-xs">
-                            <p className="font-bold text-slate-500">Attempt History</p>
-                            {myAttempts.map((a) => (
-                              <div key={a.id} className="flex justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5">
-                                <span>Attempt #{a.attempt_number}</span>
-                                <span className="font-bold">
-                                  {a.score_percent}% — {a.passed ? "PASSED" : "FAILED"}
-                                </span>
-                              </div>
-                            ))}
-                          </div>
-                        )}
-                      </Card>
+                          {myAttempts.length > 0 && (
+                            <div className="pt-2 space-y-1 text-xs">
+                              <p className="font-bold text-slate-500">Attempt History</p>
+                              {myAttempts.map((a) => (
+                                <div key={a.id} className="flex justify-between rounded-lg bg-slate-50 dark:bg-slate-800/50 px-3 py-1.5">
+                                  <span>Attempt #{a.attempt_number}</span>
+                                  <span className="font-bold">
+                                    {a.score_percent}% — {a.passed ? "PASSED" : "FAILED"}
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </Card>
+                      </div>
                     );
                   })}
                 </>

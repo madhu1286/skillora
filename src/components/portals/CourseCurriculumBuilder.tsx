@@ -45,6 +45,7 @@ export interface CurriculumQuizQuestion {
 
 export interface CurriculumModule {
   id?: string;
+  weekNumber?: number;
   title: string;
   description: string;
   durationMinutes: number;
@@ -109,11 +110,19 @@ export function makeDefaultQuizQuestions(moduleTitle: string): CurriculumQuizQue
 
 export function makeDefaultFinalQuestions(
   courseTitle: string,
-  count = 15,
-  mode: "quiz" | "text" | "programming" | "mixed" = "quiz"
+  count = 20,
+  mode: "quiz" | "text" | "programming" | "mixed" = "quiz",
+  moduleTopics: Array<{ title: string; weekNumber?: number }> = []
 ): CurriculumQuizQuestion[] {
   const safeCount = Math.max(15, Math.min(20, count));
+  const topics =
+    moduleTopics.length > 0
+      ? moduleTopics
+      : [{ title: `${courseTitle} Core Architecture`, weekNumber: 1 }];
+
   return Array.from({ length: safeCount }, (_, idx) => {
+    const topic = topics[idx % topics.length];
+    const weekLabel = topic.weekNumber ? `Week ${topic.weekNumber}` : `Topic ${(idx % topics.length) + 1}`;
     const qType: "quiz" | "text" | "programming" =
       mode === "mixed"
         ? idx % 3 === 0
@@ -126,39 +135,39 @@ export function makeDefaultFinalQuestions(
     if (qType === "programming") {
       return {
         questionType: "programming",
-        questionText: `${courseTitle} Coding Q${idx + 1}: Write a function solveChallenge(input) that validates input and returns the expected result.`,
+        questionText: `${weekLabel} (${topic.title}) Coding Q${idx + 1}: Implement a validated solution applying concepts from ${topic.title}.`,
         options: ["", "", "", ""],
         correctOptionIndex: 0,
         programmingLanguage: "javascript",
-        starterCode: `function solveChallenge(input) {\n  // Implement your solution\n  return input;\n}`,
+        starterCode: `function solveTopicChallenge(input) {\n  // Apply ${topic.title} concepts\n  return input;\n}`,
         expectedKeywords: ["function", "return"],
-        referenceAnswer: `function solveChallenge(input) {\n  if (!input) return null;\n  return input;\n}`,
-        explanation: "Include input validation and return the processed value cleanly.",
-        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+        referenceAnswer: `function solveTopicChallenge(input) {\n  if (!input) return null;\n  return input;\n}`,
+        explanation: `Applies key engineering concepts from ${topic.title} (${weekLabel}).`,
+        difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
       };
     }
 
     if (qType === "text") {
       return {
         questionType: "text",
-        questionText: `${courseTitle} Written Q${idx + 1}: Explain the key engineering approach, trade-offs, and validation steps you learned across this course.`,
+        questionText: `${weekLabel} (${topic.title}) Written Q${idx + 1}: Explain the key architecture concepts, workflow, and validation covered in ${topic.title}.`,
         options: ["", "", "", ""],
         correctOptionIndex: 0,
         programmingLanguage: "javascript",
         starterCode: "",
-        expectedKeywords: ["validation", "error", "design"],
+        expectedKeywords: ["validation", "design", "workflow"],
         referenceAnswer:
-          "Explain input validation, error handling, architecture separation, and testing.",
-        explanation: "Cover validation, error handling, and core course concepts.",
-        difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+          `Explain core workflow, edge-case validation, and trade-offs from ${topic.title}.`,
+        explanation: `Covers key concepts from ${topic.title} (${weekLabel}).`,
+        difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
       };
     }
 
     return {
       questionType: "quiz",
-      questionText: `${courseTitle} Final Q${idx + 1}: Which practice aligns with the production standards taught across all modules?`,
+      questionText: `Concept ${idx + 1} (${weekLabel} • ${topic.title}): Which practice demonstrates the recommended engineering approach covered in ${topic.title}?`,
       options: [
-        "Validate inputs carefully and test modular behavior thoroughly",
+        `Apply the structured architecture and validation workflow from ${topic.title}`,
         "Skip error handling and bypass review checks",
         "Hardcode private credentials in browser scripts",
         "Disable automated tests before deployment",
@@ -167,39 +176,67 @@ export function makeDefaultFinalQuestions(
       programmingLanguage: "javascript",
       starterCode: "",
       expectedKeywords: [],
-      explanation: "Structured validation and thorough testing ensure reliable production systems.",
-      difficulty: idx < 5 ? "easy" : idx < 11 ? "medium" : "hard",
+      explanation: `Consistent application of ${topic.title} (${weekLabel}) ensures reliable results.`,
+      difficulty: idx < 6 ? "easy" : idx < 14 ? "medium" : "hard",
     };
   });
 }
 
-export function createEmptyModule(index: number): CurriculumModule {
-  const title = `Module ${index + 1}`;
+export function createEmptyModule(index: number, weeklyQuizPair = false): CurriculumModule {
+  const weekNumber = Math.floor(index / 2) + 1;
+  const isSecondOfWeek = weeklyQuizPair && index % 2 === 1;
+  const baseTitle = isSecondOfWeek
+    ? `Week ${weekNumber} Topic Quiz & Assessment`
+    : weeklyQuizPair
+      ? `Week ${weekNumber} Core Topic`
+      : `Module ${index + 1}`;
+  const topicRef = `Week ${weekNumber} Topic`;
+
   return {
-    title,
-    description: `Core concepts, hands-on topics, quiz, and assignment for ${title}.`,
-    durationMinutes: 60,
-    submodules: [
-      {
-        title: `${title} Overview`,
-        lessonType: "reading",
-        textContent: `Welcome to ${title}. Edit this heading and add the detailed topic notes students should read before moving to the next submodule.`,
-        videoUrl: "",
-        fileUrl: "",
-        durationMinutes: 15,
-      },
-    ],
+    weekNumber,
+    title: baseTitle,
+    description: isSecondOfWeek
+      ? `Topics covered & evaluated 10-question quiz based on Week ${weekNumber} lessons.`
+      : `Core concepts, video lectures, readings, and materials for Week ${weekNumber}.`,
+    durationMinutes: isSecondOfWeek ? 30 : 60,
+    submodules: isSecondOfWeek
+      ? [
+          {
+            title: `Topics Covered & Assessment Brief (Week ${weekNumber})`,
+            lessonType: "reading",
+            textContent: `Review all lessons covered in Week ${weekNumber} before starting the topic quiz. Focus on key concepts, practical workflows, and edge cases.`,
+            videoUrl: "",
+            fileUrl: "",
+            durationMinutes: 10,
+          },
+        ]
+      : [
+          {
+            title: `${baseTitle} Overview`,
+            lessonType: "reading",
+            textContent: `Welcome to ${baseTitle}. Edit this heading and add the detailed topic notes students should study in Week ${weekNumber}.`,
+            videoUrl: "",
+            fileUrl: "",
+            durationMinutes: 15,
+          },
+        ],
     quiz: {
-      title: `${title} Quiz (10 Questions)`,
-      description: `Complete all submodules in ${title} to unlock this 10-question quiz (75% passing score).`,
+      title: isSecondOfWeek
+        ? `Week ${weekNumber} Quiz (10 Questions)`
+        : `${baseTitle} Quiz (10 Questions)`,
+      description: `Quiz based on ${topicRef} (75% passing score required).`,
       passPercentage: 75,
       durationMinutes: 20,
-      questions: makeDefaultQuizQuestions(title),
+      questions: weeklyQuizPair
+        ? isSecondOfWeek
+          ? makeDefaultQuizQuestions(topicRef)
+          : []
+        : makeDefaultQuizQuestions(baseTitle),
     },
-    assignmentEnabled: true,
+    assignmentEnabled: !weeklyQuizPair,
     assignment: {
-      title: `${title} Practice Assignment`,
-      description: `Write your practical notes or solution after completing ${title}. No 80% marks requirement.`,
+      title: `${baseTitle} Practice Assignment`,
+      description: `Write your practical notes or solution after completing ${baseTitle}. No 80% marks requirement.`,
       attachmentUrl: "",
       maxScore: 100,
     },
@@ -212,13 +249,13 @@ export function createInitialCurriculumState(): CurriculumState {
     modules: [],
     finalAssessmentEnabled: true,
     finalAssessment: {
-      title: "Final Course Assignment Assessment (15–20 Qs)",
+      title: "Final Course Assessment (20 Quiz Concepts)",
       description:
-        "Course-wide final assignment of 15–20 questions (Quiz, Text, or Programming). Score at least 75% to unlock your verified certificate.",
+        "Course-wide final assessment covering 20 concepts drawn from all weekly modules. Score at least 75% to unlock your verified certificate.",
       passPercentage: 75,
       durationMinutes: 45,
       presetMode: "quiz",
-      questions: makeDefaultFinalQuestions("Course Mastery", 15, "quiz"),
+      questions: makeDefaultFinalQuestions("Course Mastery", 20, "quiz"),
     },
     finalAssignmentEnabled: false,
     finalAssignment: {
@@ -239,6 +276,7 @@ export function serializeCurriculumPayload(state: CurriculumState) {
     moduleCount: Math.max(state.moduleCount, state.modules.length),
     modules: state.modules.map((m, idx) => ({
       id: m.id,
+      weekNumber: m.weekNumber ?? Math.floor(idx / 2) + 1,
       title: m.title.trim() || `Module ${idx + 1}`,
       description: m.description.trim(),
       durationMinutes: Number(m.durationMinutes) || 45,
@@ -354,12 +392,49 @@ export function CourseCurriculumBuilder({
   const [finalAssessmentOpen, setFinalAssessmentOpen] = useState(false);
   const [uploadingKey, setUploadingKey] = useState<string | null>(null);
 
-  const handleModuleCountChange = (rawCount: number) => {
-    const count = Math.max(0, Math.min(24, Number.isFinite(rawCount) ? rawCount : 0));
+  const handleWeekCountChange = (rawWeeks: number) => {
+    const weeks = Math.max(0, Math.min(16, Number.isFinite(rawWeeks) ? rawWeeks : 0));
+    const count = weeks * 2;
     const current = [...value.modules];
     if (count > current.length) {
       for (let i = current.length; i < count; i++) {
-        current.push(createEmptyModule(i));
+        current.push(createEmptyModule(i, true));
+      }
+      setExpandedModuleIdx(Math.max(0, current.length - 2));
+    } else if (count < current.length) {
+      current.length = count;
+    }
+
+    const topicList = current
+      .filter((_, idx) => idx % 2 === 0)
+      .map((m, idx) => ({ title: m.title, weekNumber: m.weekNumber ?? idx + 1 }));
+    const nextFinalCount = Math.max(
+      15,
+      Math.min(20, value.finalAssessment.questions.length || 20)
+    );
+
+    onChange({
+      ...value,
+      moduleCount: count,
+      modules: current,
+      finalAssessment: {
+        ...value.finalAssessment,
+        questions: makeDefaultFinalQuestions(
+          "Course Mastery",
+          nextFinalCount,
+          value.finalAssessment.presetMode,
+          topicList
+        ),
+      },
+    });
+  };
+
+  const handleModuleCountChange = (rawCount: number) => {
+    const count = Math.max(0, Math.min(32, Number.isFinite(rawCount) ? rawCount : 0));
+    const current = [...value.modules];
+    if (count > current.length) {
+      for (let i = current.length; i < count; i++) {
+        current.push(createEmptyModule(i, false));
       }
       setExpandedModuleIdx(count - 1);
     } else if (count < current.length) {
@@ -445,49 +520,73 @@ export function CourseCurriculumBuilder({
 
   return (
     <div className="space-y-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 p-4">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <div className="sm:w-64">
-          <label className="text-xs font-semibold flex items-center gap-1.5">
-            <Layers className="h-3.5 w-3.5 text-brand-primary" />
-            Number of Modules *
-          </label>
-          <Input
-            type="number"
-            min={0}
-            max={24}
-            placeholder="0 (e.g. 3)"
-            value={value.moduleCount > 0 ? String(value.moduleCount) : ""}
-            onChange={(e) => {
-              const raw = e.target.value.replace(/^0+(?=\d)/, "");
-              handleModuleCountChange(raw === "" ? 0 : parseInt(raw, 10));
-            }}
-            className="mt-1 bg-white dark:bg-slate-950"
-          />
-          <p className="text-[11px] text-slate-500 mt-1">
-            Each module contains submodules, a 10-question quiz, and an assignment.
-          </p>
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 flex-1">
+          <div>
+            <label className="text-xs font-semibold flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-brand-primary" />
+              Number of Weeks (2 Modules / Week)
+            </label>
+            <Input
+              type="number"
+              min={0}
+              max={16}
+              placeholder="e.g. 4 Weeks = 8 Modules"
+              value={value.modules.length > 0 ? String(Math.ceil(value.modules.length / 2)) : ""}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                handleWeekCountChange(raw === "" ? 0 : parseInt(raw, 10));
+              }}
+              className="mt-1 bg-white dark:bg-slate-950"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Creates 2 modules per week: Module 1 = Topic, Module 2 = Topic Quiz.
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-semibold flex items-center gap-1.5">
+              <Layers className="h-3.5 w-3.5 text-brand-primary" />
+              Total Number of Modules *
+            </label>
+            <Input
+              type="number"
+              min={0}
+              max={32}
+              placeholder="0 (e.g. 8)"
+              value={value.moduleCount > 0 ? String(value.moduleCount) : ""}
+              onChange={(e) => {
+                const raw = e.target.value.replace(/^0+(?=\d)/, "");
+                handleModuleCountChange(raw === "" ? 0 : parseInt(raw, 10));
+              }}
+              className="mt-1 bg-white dark:bg-slate-950"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              Auto-syncs with weeks or adjust manually.
+            </p>
+          </div>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <Badge variant="purple">{value.modules.length} Modules Configured</Badge>
-          <Badge variant="default">10-Q Quiz + Written Task / Module</Badge>
-          <Badge variant="cyan">Final Assessment (15–20 Qs &bull; 75% to Pass)</Badge>
+          <Badge variant="purple">
+            {Math.ceil(value.modules.length / 2)} Weeks / {value.modules.length} Modules
+          </Badge>
+          <Badge variant="default">2nd Module / Week = Topic Quiz</Badge>
+          <Badge variant="cyan">Final Assessment (20 Concept Qs &bull; 75% Pass)</Badge>
         </div>
       </div>
 
       {value.modules.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-4 text-xs text-slate-500 flex items-center justify-between gap-3">
+        <div className="rounded-lg border border-dashed border-slate-300 dark:border-slate-700 p-4 text-xs text-slate-500 flex flex-wrap items-center justify-between gap-3">
           <span>
-            Set <strong>Number of Modules</strong> above (e.g. 3 or 5) to configure module topics,
-            videos, files, 10-question quizzes, and assignments.
+            Set <strong>Number of Weeks</strong> above (e.g. 4 Weeks → 8 Modules: each week has 1 Topic Module + 1 Quiz Module) plus a 20-question Final Assessment from module topics.
           </span>
           <Button
             type="button"
             size="sm"
             variant="outline"
-            onClick={() => handleModuleCountChange(3)}
+            onClick={() => handleWeekCountChange(4)}
           >
-            <Plus className="h-3.5 w-3.5" /> Add 3 Modules
+            <Plus className="h-3.5 w-3.5" /> Setup 4 Weeks (8 Modules)
           </Button>
         </div>
       ) : (
@@ -512,7 +611,8 @@ export function CourseCurriculumBuilder({
                       <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
                     )}
                     <span className="font-bold text-sm truncate">
-                      Module {modIdx + 1}: {mod.title}
+                      Week {mod.weekNumber ?? Math.floor(modIdx / 2) + 1} &bull; Module {modIdx + 1}:{" "}
+                      {mod.title}
                     </span>
                   </div>
                   <div className="flex items-center gap-2 shrink-0 text-xs text-slate-500">
@@ -1022,10 +1122,14 @@ export function CourseCurriculumBuilder({
                     <label className="text-[11px] font-semibold">Total Questions (15–20)</label>
                     <Select
                       value={String(
-                        Math.max(15, Math.min(20, value.finalAssessment.questions.length || 15))
+                        Math.max(15, Math.min(20, value.finalAssessment.questions.length || 20))
                       )}
                       onChange={(e) => {
                         const targetCount = parseInt(e.target.value, 10);
+                        const topicList = value.modules.map((m, i) => ({
+                          title: m.title,
+                          weekNumber: m.weekNumber ?? Math.floor(i / 2) + 1,
+                        }));
                         onChange({
                           ...value,
                           finalAssessment: {
@@ -1033,7 +1137,8 @@ export function CourseCurriculumBuilder({
                             questions: makeDefaultFinalQuestions(
                               "Course Mastery",
                               targetCount,
-                              value.finalAssessment.presetMode
+                              value.finalAssessment.presetMode,
+                              topicList
                             ),
                           },
                         });
@@ -1055,14 +1160,23 @@ export function CourseCurriculumBuilder({
                         const mode = e.target.value as "quiz" | "text" | "programming" | "mixed";
                         const targetCount = Math.max(
                           15,
-                          Math.min(20, value.finalAssessment.questions.length || 15)
+                          Math.min(20, value.finalAssessment.questions.length || 20)
                         );
+                        const topicList = value.modules.map((m, i) => ({
+                          title: m.title,
+                          weekNumber: m.weekNumber ?? Math.floor(i / 2) + 1,
+                        }));
                         onChange({
                           ...value,
                           finalAssessment: {
                             ...value.finalAssessment,
                             presetMode: mode,
-                            questions: makeDefaultFinalQuestions("Course Mastery", targetCount, mode),
+                            questions: makeDefaultFinalQuestions(
+                              "Course Mastery",
+                              targetCount,
+                              mode,
+                              topicList
+                            ),
                           },
                         });
                       }}
@@ -1082,6 +1196,41 @@ export function CourseCurriculumBuilder({
                     &bull; Minimum <strong>75% marks</strong> required to unlock certificate.
                   </span>
                   <div className="flex flex-wrap gap-1.5">
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      onClick={() => {
+                        const topicList = value.modules.map((m, i) => ({
+                          title: m.title,
+                          weekNumber: m.weekNumber ?? Math.floor(i / 2) + 1,
+                        }));
+                        const targetCount = Math.max(
+                          15,
+                          Math.min(20, value.finalAssessment.questions.length || 20)
+                        );
+                        onChange({
+                          ...value,
+                          finalAssessment: {
+                            ...value.finalAssessment,
+                            questions: makeDefaultFinalQuestions(
+                              "Course Mastery",
+                              targetCount,
+                              value.finalAssessment.presetMode,
+                              topicList
+                            ),
+                          },
+                        });
+                        setFinalAssessmentOpen(true);
+                        toast({
+                          title: "Final Questions Synced",
+                          description: `Generated ${targetCount} concept questions from your weekly module topics.`,
+                          type: "success",
+                        });
+                      }}
+                    >
+                      <Sparkles className="h-3.5 w-3.5" /> Sync from Module Topics
+                    </Button>
                     {value.finalAssessment.questions.length < 20 && (
                       <>
                         <Button

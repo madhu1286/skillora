@@ -330,4 +330,101 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(updatedReg?.certificate_issued).toBe(true);
     expect(updatedReg?.attendance_status).toBe("attended");
   });
+
+  it("persists weekly 2-module structure and generates 20-concept topic-based final assessment", async () => {
+    const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+    const course = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-WK-202', 'Weekly Blockchain Track', 'weekly-blockchain-track',
+         '2 modules per week', '2 Weeks', 'skill_program', 0,
+         FALSE, 'approved', TRUE, $1, $1
+       ) RETURNING id`,
+      [admin!.id]
+    );
+
+    const weekTopics = [
+      { title: "Blockchain Fundamentals", weekNumber: 1 },
+      { title: "Smart Contracts & Oracles", weekNumber: 2 },
+    ];
+    const final20 = buildDefaultFinalAssessmentQuestions("Weekly Blockchain Track", 20, "mixed", weekTopics);
+    expect(final20).toHaveLength(20);
+    expect(final20.some((q) => q.questionText.includes("Blockchain Fundamentals"))).toBe(true);
+    expect(final20.some((q) => q.questionText.includes("Smart Contracts & Oracles"))).toBe(true);
+
+    await saveCourseCurriculum(
+      course!.id,
+      {
+        weekCount: 2,
+        moduleCount: 4,
+        modules: [
+          {
+            weekNumber: 1,
+            title: "Week 1 • Blockchain Fundamentals",
+            description: "Week 1 topic lessons",
+            durationMinutes: 60,
+            submodules: [
+              { title: "Ledgers & Hashing", lessonType: "reading", textContent: "SHA-256 basics", durationMinutes: 20 },
+            ],
+          },
+          {
+            weekNumber: 1,
+            title: "Week 1 Topic Quiz & Assessment",
+            description: "Evaluated quiz on Week 1 topic",
+            durationMinutes: 25,
+            submodules: [],
+            quiz: {
+              title: "Week 1 Topic Quiz",
+              passPercentage: 75,
+              durationMinutes: 20,
+              questions: buildDefaultModuleQuizQuestions("Week 1 • Blockchain Fundamentals"),
+            },
+          },
+          {
+            weekNumber: 2,
+            title: "Week 2 • Smart Contracts & Oracles",
+            description: "Week 2 topic lessons",
+            durationMinutes: 60,
+            submodules: [
+              { title: "Solidity & Oracles", lessonType: "reading", textContent: "Chainlink oracle basics", durationMinutes: 25 },
+            ],
+          },
+          {
+            weekNumber: 2,
+            title: "Week 2 Topic Quiz & Assessment",
+            description: "Evaluated quiz on Week 2 topic",
+            durationMinutes: 25,
+            submodules: [],
+            quiz: {
+              title: "Week 2 Topic Quiz",
+              passPercentage: 75,
+              durationMinutes: 20,
+              questions: buildDefaultModuleQuizQuestions("Week 2 • Smart Contracts & Oracles"),
+            },
+          },
+        ],
+        finalAssessment: {
+          title: "Final Assessment (20 Quiz Concepts)",
+          passPercentage: 75,
+          durationMinutes: 45,
+          questions: final20,
+        },
+      },
+      admin!.id,
+      true
+    );
+
+    const saved = await getCourseCurriculum(course!.id);
+    expect(saved).not.toBeNull();
+    expect(saved!.modules).toHaveLength(4);
+    expect(saved!.modules[0].weekNumber).toBe(1);
+    expect(saved!.modules[1].weekNumber).toBe(1);
+    expect(saved!.modules[2].weekNumber).toBe(2);
+    expect(saved!.modules[3].weekNumber).toBe(2);
+    expect(saved!.modules[1].quiz?.questions).toHaveLength(10);
+    expect(saved!.modules[3].quiz?.questions).toHaveLength(10);
+    expect(saved!.finalAssessment?.questions).toHaveLength(20);
+  });
 });
