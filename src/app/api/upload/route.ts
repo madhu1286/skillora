@@ -34,8 +34,8 @@ const DOC_TYPES: Record<string, string> = {
 };
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024; // 4 MB
-const MAX_VIDEO_BYTES = 50 * 1024 * 1024; // 50 MB
-const MAX_DOC_BYTES = 10 * 1024 * 1024; // 10 MB
+const MAX_VIDEO_BYTES = 100 * 1024 * 1024; // 100 MB
+const MAX_DOC_BYTES = 50 * 1024 * 1024; // 50 MB
 
 export async function POST(req: NextRequest) {
   try {

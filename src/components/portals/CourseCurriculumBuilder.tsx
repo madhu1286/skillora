@@ -17,6 +17,7 @@ import {
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { uploadMediaAsset } from "@/lib/uploads/client-media";
 import { useToast } from "@/components/ui/toast";
 
 export interface CurriculumSubmodule {
@@ -501,18 +502,16 @@ export function CourseCurriculumBuilder({
   ) => {
     setUploadingKey(key);
     try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await fetch("/api/upload", { method: "POST", body: formData });
-      const data = await res.json();
-      if (!res.ok) {
-        toast({ title: "Upload failed", description: data.error, type: "error" });
-        return;
-      }
-      onUrl(data.url);
+      const url = await uploadMediaAsset(file);
+      onUrl(url);
       toast({ title: "Uploaded", description: file.name, type: "success" });
-    } catch {
-      toast({ title: "Upload error", description: "Please retry.", type: "error" });
+    } catch (err) {
+      toast({
+        title: "Upload failed",
+        description:
+          err instanceof Error ? err.message : "Could not upload media file.",
+        type: "error",
+      });
     } finally {
       setUploadingKey(null);
     }
@@ -810,10 +809,11 @@ export function CourseCurriculumBuilder({
                                     : "Upload Video"}
                                   <input
                                     type="file"
-                                    accept="video/mp4,video/webm,video/quicktime"
+                                    accept=".mp4,.webm,.mov,.m4v,.ogg,video/*"
                                     className="hidden"
                                     onChange={(e) => {
                                       const f = e.target.files?.[0];
+                                      e.target.value = "";
                                       if (f)
                                         uploadAsset(`v-${modIdx}-${subIdx}`, f, (url) =>
                                           updateSubmodule(modIdx, subIdx, { videoUrl: url })
@@ -868,6 +868,7 @@ export function CourseCurriculumBuilder({
                                     className="hidden"
                                     onChange={(e) => {
                                       const f = e.target.files?.[0];
+                                      e.target.value = "";
                                       if (f)
                                         uploadAsset(`f-${modIdx}-${subIdx}`, f, (url) =>
                                           updateSubmodule(modIdx, subIdx, { fileUrl: url })

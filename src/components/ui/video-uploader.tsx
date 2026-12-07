@@ -1,11 +1,11 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { createClient } from "@supabase/supabase-js";
 import { Globe, Loader2, Trash2, Upload, Video } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useToast } from "@/components/ui/toast";
+import { uploadMediaAsset } from "@/lib/uploads/client-media";
 import { cn } from "@/lib/utils";
 
 interface VideoUploaderProps {
@@ -45,50 +45,8 @@ export function VideoUploader({
     setUploading(true);
     setFileLabel(`${file.name} (${(file.size / (1024 * 1024)).toFixed(1)} MB)`);
     try {
-      const prepRes = await fetch("/api/upload/video-signed", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          fileName: file.name,
-          contentType: file.type,
-          size: file.size,
-        }),
-      });
-      const prep = await prepRes.json();
-      if (!prepRes.ok) {
-        throw new Error(prep.error || "Failed to prepare video upload");
-      }
-
-      if (
-        prep.mode === "signed" &&
-        process.env.NEXT_PUBLIC_SUPABASE_URL &&
-        process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
-      ) {
-        const supabase = createClient(
-          process.env.NEXT_PUBLIC_SUPABASE_URL,
-          process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY,
-          { auth: { autoRefreshToken: false, persistSession: false } }
-        );
-        const { error: upErr } = await supabase.storage
-          .from(prep.bucket)
-          .uploadToSignedUrl(prep.path, prep.token, file, {
-            contentType: file.type || "video/mp4",
-          });
-        if (upErr) {
-          throw new Error(upErr.message || "Supabase video upload failed");
-        }
-        onChange(prep.publicUrl);
-      } else {
-        const formData = new FormData();
-        formData.append("file", file);
-        const res = await fetch(prep.uploadUrl || "/api/upload", {
-          method: "POST",
-          body: formData,
-        });
-        const data = await res.json();
-        if (!res.ok) throw new Error(data.error || "Video upload failed");
-        onChange(data.url);
-      }
+      const uploadedUrl = await uploadMediaAsset(file);
+      onChange(uploadedUrl);
 
       toast({
         type: "success",
