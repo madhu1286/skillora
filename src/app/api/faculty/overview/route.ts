@@ -87,10 +87,11 @@ export async function GET() {
       query(`SELECT * FROM workshops ORDER BY workshop_date ASC`),
       query(
         `SELECT wr.id, wr.workshop_id, wr.attendance_status, w.title AS workshop_title,
-                u.full_name AS student_name, u.email AS student_email
+                COALESCE(wr.participant_name, u.full_name) AS student_name,
+                COALESCE(wr.participant_email, u.email) AS student_email
          FROM workshop_registrations wr
          JOIN workshops w ON w.id = wr.workshop_id
-         JOIN users u ON u.id = wr.user_id
+         LEFT JOIN users u ON u.id = wr.user_id
          ORDER BY wr.registered_at DESC`
       ),
       query<{
@@ -125,7 +126,7 @@ export async function GET() {
                 (SELECT cert.certificate_code
                  FROM certificates cert
                  WHERE cert.user_id = u.id AND cert.course_id = e.course_id AND cert.status = 'valid'
-                 ORDER BY cert.issued_at DESC LIMIT 1) AS certificate_code
+                 ORDER BY cert.issue_date DESC, cert.created_at DESC LIMIT 1) AS certificate_code
          FROM enrollments e
          JOIN users u ON u.id = e.user_id
          JOIN courses c ON c.id = e.course_id

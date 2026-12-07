@@ -13,6 +13,7 @@ import {
   getCourseCurriculum,
   saveCourseCurriculum,
 } from "@/lib/courses/curriculum";
+import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
 import {
   consumeVerifiedSignupOtp,
   isDisposableEmailDomain,
@@ -426,5 +427,56 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(saved!.modules[1].quiz?.questions).toHaveLength(10);
     expect(saved!.modules[3].quiz?.questions).toHaveLength(10);
     expect(saved!.finalAssessment?.questions).toHaveLength(20);
+  });
+
+  it("computes faculty/mentor student module completion tracking and certificate query cleanly", async () => {
+    const faculty = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'faculty' LIMIT 1`);
+    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'student' LIMIT 1`);
+    const course = await queryOne<{ id: string }>(`SELECT id FROM courses WHERE slug = 'weekly-blockchain-track'`);
+
+    if (faculty && course) {
+      await query(`UPDATE courses SET instructor_id = $1 WHERE id = $2`, [faculty.id, course.id]);
+    }
+    if (student && course) {
+      await query(
+        `INSERT INTO enrollments (user_id, course_id, status, progress_percent)
+         VALUES ($1, $2, 'active', 25) ON CONFLICT (user_id, course_id) DO NOTHING`,
+        [student.id, course.id]
+      );
+      const firstLesson = await queryOne<{ id: string }>(
+        `SELECT l.id FROM lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = $1 ORDER BY m.module_order ASC LIMIT 1`,
+        [course.id]
+      );
+      if (firstLesson) {
+        await query(
+          `INSERT INTO lesson_progress (user_id, lesson_id, course_id, completed, completed_at)
+           VALUES ($1, $2, $3, TRUE, NOW()) ON CONFLICT (user_id, lesson_id) DO NOTHING`,
+          [student.id, firstLesson.id, course.id]
+        );
+      }
+      const facultyQueryRes = await query<{ enrollment_id: string; certificate_code: string | null }>(
+        `SELECT e.id AS enrollment_id,
+                (SELECT cert.certificate_code
+                 FROM certificates cert
+                 WHERE cert.user_id = u.id AND cert.course_id = e.course_id AND cert.status = 'valid'
+                 ORDER BY cert.issue_date DESC, cert.created_at DESC LIMIT 1) AS certificate_code
+         FROM enrollments e
+         JOIN users u ON u.id = e.user_id
+         JOIN courses c ON c.id = e.course_id
+         LEFT JOIN student_profiles sp ON sp.user_id = u.id
+         LEFT JOIN mentors am ON am.id = e.assigned_mentor_id
+         WHERE c.id = $1`,
+        [course.id]
+      );
+      expect(facultyQueryRes.rows.length).toBeGreaterThanOrEqual(1);
+
+      const { byEnrollmentKey } = await computeCourseProgressTracking({
+        enrollments: [{ studentId: student.id, courseId: course.id }],
+      });
+      const stats = byEnrollmentKey.get(`${student.id}:${course.id}`);
+      expect(stats).toBeDefined();
+      expect(stats!.modules_completed).toBe(1);
+      expect(stats!.total_modules).toBe(4);
+    }
   });
 });
