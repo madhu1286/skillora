@@ -135,6 +135,12 @@ const SCHEMA_COMPAT_MIGRATIONS = `
     ALTER TABLE questions ADD CONSTRAINT questions_question_type_check CHECK (question_type IN ('quiz', 'text', 'programming'));
   EXCEPTION WHEN duplicate_object THEN NULL;
   END $$;
+  DO $$
+  BEGIN
+    ALTER TABLE email_logs DROP CONSTRAINT IF EXISTS email_logs_provider_check;
+    ALTER TABLE email_logs ADD CONSTRAINT email_logs_provider_check CHECK (provider IN ('resend', 'gmail', 'zoho', 'smtp', 'local_queue'));
+  EXCEPTION WHEN duplicate_object THEN NULL;
+  END $$;
 `;
 
 export async function ensureDatabaseReady(): Promise<void> {

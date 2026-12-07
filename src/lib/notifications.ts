@@ -42,7 +42,7 @@ export async function sendEmail(params: {
   errorMessage?: string | null;
 }> {
   const fromAddress = process.env.EMAIL_FROM || "Grindit Up <noreply@grinditup.edu>";
-  let provider: "resend" | "gmail" | "local_queue" = "local_queue";
+  let provider: "resend" | "gmail" | "zoho" | "smtp" | "local_queue" = "local_queue";
   let status: "sent" | "failed" | "queued_no_credentials" = "queued_no_credentials";
   let errorMessage: string | null = null;
   const plainText =
@@ -53,6 +53,15 @@ export async function sendEmail(params: {
       .replace(/\s+/g, " ")
       .trim();
 
+  const zohoUser = process.env.ZOHO_USER?.trim();
+  const zohoPass = process.env.ZOHO_APP_PASSWORD?.replace(/\s+/g, "").trim();
+  const zohoHost =
+    process.env.ZOHO_HOST?.trim() ||
+    (zohoUser?.toLowerCase().endsWith("@zoho.com") ? "smtp.zoho.com" : "smtp.zoho.in");
+  const smtpHost = process.env.SMTP_HOST?.trim();
+  const smtpPort = Number(process.env.SMTP_PORT || 465);
+  const smtpUser = process.env.SMTP_USER?.trim();
+  const smtpPass = process.env.SMTP_PASS?.replace(/\s+/g, "").trim();
   const gmailUser = process.env.GMAIL_USER?.trim();
   const gmailPass = process.env.GMAIL_APP_PASSWORD?.replace(/\s+/g, "").trim();
 
@@ -76,6 +85,67 @@ export async function sendEmail(params: {
       } else {
         status = "sent";
       }
+    } else if (zohoUser && zohoPass) {
+      provider = "zoho";
+      const zohoPort = Number(process.env.ZOHO_PORT || 465);
+      const transporter = nodemailer.createTransport({
+        host: zohoHost,
+        port: zohoPort,
+        secure: zohoPort === 465,
+        auth: {
+          user: zohoUser,
+          pass: zohoPass,
+        },
+      });
+      const info = await transporter.sendMail({
+        from: `"GRiNDiT UP" <${zohoUser}>`,
+        replyTo: zohoUser,
+        to: params.to,
+        subject: params.subject,
+        text: plainText,
+        html: params.html,
+        attachments: params.attachments?.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+          contentType: a.contentType ?? "application/pdf",
+        })),
+      });
+      if (info.rejected && info.rejected.length > 0) {
+        status = "failed";
+        errorMessage = `Zoho SMTP rejected recipient: ${info.rejected.join(", ")}`;
+      } else {
+        status = "sent";
+      }
+    } else if (smtpHost && smtpUser && smtpPass) {
+      provider = "smtp";
+      const transporter = nodemailer.createTransport({
+        host: smtpHost,
+        port: smtpPort,
+        secure: smtpPort === 465,
+        auth: {
+          user: smtpUser,
+          pass: smtpPass,
+        },
+      });
+      const info = await transporter.sendMail({
+        from: process.env.EMAIL_FROM || `"GRiNDiT UP" <${smtpUser}>`,
+        replyTo: smtpUser,
+        to: params.to,
+        subject: params.subject,
+        text: plainText,
+        html: params.html,
+        attachments: params.attachments?.map((a) => ({
+          filename: a.filename,
+          content: a.content,
+          contentType: a.contentType ?? "application/pdf",
+        })),
+      });
+      if (info.rejected && info.rejected.length > 0) {
+        status = "failed";
+        errorMessage = `SMTP rejected recipient: ${info.rejected.join(", ")}`;
+      } else {
+        status = "sent";
+      }
     } else if (gmailUser && gmailPass) {
       provider = "gmail";
       const transporter = nodemailer.createTransport({
@@ -86,7 +156,7 @@ export async function sendEmail(params: {
         },
       });
       const info = await transporter.sendMail({
-        from: `"Grindit Up" <${gmailUser}>`,
+        from: `"GRiNDiT UP" <${gmailUser}>`,
         replyTo: gmailUser,
         to: params.to,
         subject: params.subject,
@@ -108,7 +178,7 @@ export async function sendEmail(params: {
       provider = "local_queue";
       status = "queued_no_credentials";
       errorMessage =
-        "No RESEND_API_KEY or GMAIL_USER/GMAIL_APP_PASSWORD configured in .env.local; email logged locally.";
+        "No RESEND_API_KEY, ZOHO_USER/ZOHO_APP_PASSWORD, SMTP_*, or GMAIL_USER/GMAIL_APP_PASSWORD configured; email logged locally.";
     }
   } catch (err) {
     status = "failed";

@@ -609,7 +609,7 @@ CREATE TABLE IF NOT EXISTS email_logs (
   recipient_email TEXT NOT NULL,
   subject TEXT NOT NULL,
   template_name TEXT NOT NULL,
-  provider TEXT NOT NULL CHECK (provider IN ('resend', 'gmail', 'local_queue')),
+  provider TEXT NOT NULL CHECK (provider IN ('resend', 'gmail', 'zoho', 'smtp', 'local_queue')),
   status TEXT NOT NULL CHECK (status IN ('sent', 'failed', 'queued_no_credentials')),
   error_message TEXT,
   retry_count INTEGER NOT NULL DEFAULT 0,
