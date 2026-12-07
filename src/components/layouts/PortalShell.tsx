@@ -21,7 +21,6 @@ import {
 import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Badge } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { BackButton } from "@/components/ui/back-button";
 import { ImageUploader } from "@/components/ui/image-uploader";
 import { Input, Select, Textarea } from "@/components/ui/input";
 import { useTheme } from "@/components/ui/theme-provider";
@@ -329,7 +328,6 @@ export function PortalShell({
             >
               <Menu className="h-5 w-5" />
             </button>
-            <BackButton fallbackHref="/" />
             <div>
               <h1 className="text-base sm:text-lg font-bold tracking-tight">
                 {portalLabel}
