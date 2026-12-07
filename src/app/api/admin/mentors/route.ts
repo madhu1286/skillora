@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
         title: "New Student Assigned",
         message: `${enr.student_name} has been assigned to you for ${enr.course_title}.`,
         type: "info",
-        linkUrl: "/faculty",
+        linkUrl: "/mentor",
       });
 
       await createNotification({
@@ -97,12 +97,24 @@ export async function POST(req: NextRequest) {
 
     if (action === "assign_course") {
       const { courseId, mentorId } = body;
-      await query(
-        `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
-        [courseId, mentorId]
-      );
+      if (!courseId) {
+        return NextResponse.json({ error: "courseId is required" }, { status: 400 });
+      }
+      await query(`DELETE FROM course_mentors WHERE course_id = $1`, [courseId]);
+      if (mentorId) {
+        await query(
+          `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+          [courseId, mentorId]
+        );
+        await query(
+          `UPDATE enrollments
+           SET assigned_mentor_id = COALESCE(assigned_mentor_id, $1), updated_at = NOW()
+           WHERE course_id = $2`,
+          [mentorId, courseId]
+        );
+      }
       revalidatePublicPages();
-      return NextResponse.json({ message: "Mentor linked to course" });
+      return NextResponse.json({ message: mentorId ? "Course mentor assigned" : "Course mentor cleared" });
     }
 
     if (action === "set_availability") {

@@ -96,6 +96,8 @@ interface AdminData {
     course_type: string;
     fee_amount: string;
     instructor_name: string | null;
+    mentor_id?: string | null;
+    mentor_name?: string | null;
     status: string;
     is_published: boolean;
     batch_closed: boolean;
@@ -320,6 +322,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     courseType: "skill_program",
     feeAmount: "2999",
     instructorId: "",
+    mentorId: "",
     whatsappGroupLink: "",
   });
   const [newCourseCurriculum, setNewCourseCurriculum] = useState<CurriculumState>(
@@ -328,6 +331,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
   const [editingCurriculum, setEditingCurriculum] = useState<{
     courseId: string;
     title: string;
+    mentorId: string;
     loading: boolean;
     saving: boolean;
     state: CurriculumState;
@@ -952,6 +956,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         courseType: "skill_program",
                         feeAmount: "",
                         instructorId: "",
+                        mentorId: "",
                         whatsappGroupLink: "",
                       })
                     }
@@ -1027,6 +1032,21 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         ))}
                     </Select>
                   </div>
+                  <div>
+                    <label className="text-xs font-semibold">Assign Course Mentor (Tracks Students)</label>
+                    <Select
+                      value={newCourse.mentorId}
+                      onChange={(e) => setNewCourse({ ...newCourse, mentorId: e.target.value })}
+                      className="mt-1"
+                    >
+                      <option value="">Choose Course Mentor (Optional)</option>
+                      {data.mentors.map((m) => (
+                        <option key={m.id} value={m.id}>
+                          {m.display_name} ({m.specialization || m.availability_status})
+                        </option>
+                      ))}
+                    </Select>
+                  </div>
                 </div>
                 <div>
                   <label className="text-xs font-semibold">
@@ -1064,6 +1084,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           ...newCourse,
                           feeAmount: Number(newCourse.feeAmount || 0),
                           instructorId: newCourse.instructorId || null,
+                          mentorId: newCourse.mentorId || null,
                           skillsCovered: ["Industry Lab", "Verified Exam"],
                           learningOutcomes: ["Master core curriculum"],
                           ...serializeCurriculumPayload(newCourseCurriculum),
@@ -1079,6 +1100,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           courseType: "skill_program",
                           feeAmount: "2999",
                           instructorId: "",
+                          mentorId: "",
                           whatsappGroupLink: "",
                         });
                         setNewCourseCurriculum(createInitialCurriculumState());
@@ -1162,7 +1184,8 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                       <h4 className="font-bold text-base mt-1">{c.title}</h4>
                       <p className="text-xs text-slate-500">
                         {c.duration} • {formatCurrency(c.fee_amount)} • Instructor:{" "}
-                        {c.instructor_name || "Unassigned"}
+                        {c.instructor_name || "Unassigned"} • Mentor:{" "}
+                        <strong>{c.mentor_name || "Unassigned"}</strong>
                       </p>
                     </div>
                     <div className="flex flex-wrap gap-2">
@@ -1205,6 +1228,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           setEditingCurriculum({
                             courseId: c.id,
                             title: c.title,
+                            mentorId: c.mentor_id || "",
                             loading: true,
                             saving: false,
                             state: createInitialCurriculumState(),
@@ -1225,6 +1249,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                             setEditingCurriculum({
                               courseId: c.id,
                               title: c.title,
+                              mentorId: json.mentorId ?? c.mentor_id ?? "",
                               loading: false,
                               saving: false,
                               state: {
@@ -2870,7 +2895,33 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                 Close
               </Button>
             </div>
-            <div className="p-5 overflow-y-auto flex-1">
+            <div className="p-5 overflow-y-auto flex-1 space-y-4">
+              {!editingCurriculum.loading && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold">Choose Course Mentor</p>
+                    <p className="text-[11px] text-slate-500">
+                      Assigned Mentor tracks every enrolled student&apos;s completed modules, quizzes, and assignments for this course.
+                    </p>
+                  </div>
+                  <Select
+                    value={editingCurriculum.mentorId}
+                    onChange={(e) =>
+                      setEditingCurriculum((prev) =>
+                        prev ? { ...prev, mentorId: e.target.value } : null
+                      )
+                    }
+                    className="sm:w-64 bg-white dark:bg-slate-950"
+                  >
+                    <option value="">Select Mentor (Optional)</option>
+                    {(data?.mentors || []).map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.display_name} ({m.specialization || m.availability_status})
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
               {editingCurriculum.loading ? (
                 <LoadingState label="Loading course modules..." />
               ) : (
@@ -2901,9 +2952,10 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     "PUT",
                     {
                       courseId: editingCurriculum.courseId,
+                      mentorId: editingCurriculum.mentorId || null,
                       ...serializeCurriculumPayload(editingCurriculum.state),
                     },
-                    "Course Modules Updated"
+                    "Course Modules & Mentor Updated"
                   );
                   if (ok) {
                     setEditingCurriculum(null);

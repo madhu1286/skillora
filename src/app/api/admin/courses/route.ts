@@ -20,6 +20,7 @@ const createCourseSchema = z.object({
   courseType: z.enum(["skill_program", "certification", "bootcamp", "diploma"]),
   feeAmount: z.number().min(0, "Fee must be 0 or greater"),
   instructorId: z.string().uuid().optional().nullable(),
+  mentorId: z.string().uuid().optional().nullable(),
   skillsCovered: z.array(z.string()).default([]),
   learningOutcomes: z.array(z.string()).default([]),
   cameraVerificationRequired: z.boolean().default(true),
@@ -89,6 +90,13 @@ export async function POST(req: NextRequest) {
         },
         admin.id,
         false
+      );
+    }
+
+    if (d.mentorId) {
+      await query(
+        `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [row!.id, d.mentorId]
       );
     }
 

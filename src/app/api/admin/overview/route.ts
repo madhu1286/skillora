@@ -78,7 +78,9 @@ export async function GET() {
          ORDER BY u.created_at DESC`
       ),
       query(
-        `SELECT c.*, cat.name AS category_name, u.full_name AS instructor_name
+        `SELECT c.*, cat.name AS category_name, u.full_name AS instructor_name,
+                (SELECT cm.mentor_id FROM course_mentors cm WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS mentor_id,
+                (SELECT m.display_name FROM course_mentors cm JOIN mentors m ON m.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS mentor_name
          FROM courses c
          LEFT JOIN course_categories cat ON cat.id = c.category_id
          LEFT JOIN users u ON u.id = c.instructor_id
