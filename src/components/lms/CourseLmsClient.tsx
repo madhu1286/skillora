@@ -650,16 +650,16 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           <Card className="p-4 space-y-3">
             <div className="space-y-1.5 border-b border-slate-200 dark:border-slate-800 pb-3">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-extrabold uppercase tracking-wider text-violet-700 dark:text-violet-300">
+                <p className="text-xs font-extrabold uppercase tracking-wider text-blue-700 dark:text-blue-300">
                   Weekly Roadmap ({weekGroups.length} {weekGroups.length === 1 ? "Week" : "Weeks"})
                 </p>
-                <span className="text-[11px] font-bold text-cyan-700 dark:text-cyan-300">
+                <span className="text-[11px] font-bold text-blue-600 dark:text-blue-300">
                   {overallCompletionPct}%
                 </span>
               </div>
               <div className="h-2 w-full rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-600 to-cyan-500 transition-all"
+                  className="h-full rounded-full bg-gradient-to-r from-blue-600 to-cyan-500 transition-all"
                   style={{ width: `${Math.min(100, overallCompletionPct)}%` }}
                 />
               </div>
@@ -678,7 +678,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     key={week.weekNum}
                     className={`rounded-xl border transition-colors ${
                       weekContainsActive
-                        ? "border-violet-300 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20"
+                        ? "border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20"
                         : "border-slate-200 dark:border-slate-800"
                     }`}
                   >
@@ -770,9 +770,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                                   setPracticeResult(null);
                                   setExamOutcome(null);
                                 }}
-                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer ${
+                                className={`w-full text-left rounded-xl px-2.5 py-2 text-xs font-semibold flex items-center justify-between gap-2 cursor-pointer transition-colors ${
                                   isSelected
-                                    ? "bg-violet-600 text-white shadow-sm"
+                                    ? "border-2 border-blue-600 dark:border-blue-500 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-200 shadow-sm"
                                     : "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 border border-slate-200/70 dark:border-slate-800"
                                 }`}
                               >
@@ -780,10 +780,10 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                                   <span
                                     className={`h-5 px-1.5 rounded-md text-[10px] font-bold flex items-center justify-center shrink-0 ${
                                       isSelected
-                                        ? "bg-white/20 text-white"
+                                        ? "bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800"
                                         : mQuiz && mLessons.length === 0
                                           ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                                          : "bg-violet-500/10 text-violet-700 dark:text-violet-300"
+                                          : "bg-blue-500/10 text-blue-700 dark:text-blue-300"
                                     }`}
                                   >
                                     M{m.module_order}
@@ -796,7 +796,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                               </button>
 
                               {isSelected && (
-                                <div className="pl-2.5 ml-2 border-l-2 border-violet-300 dark:border-violet-800 space-y-1 py-0.5">
+                                <div className="pl-2.5 ml-2 border-l-2 border-blue-300 dark:border-blue-800 space-y-1 py-0.5">
                                   {mLessons.map((sub, sIdx) => {
                                     const subDone = completedLessonIds.has(sub.id);
                                     const isActiveSub = subTab === "learn" && sIdx === safeSubIdx;
@@ -870,7 +870,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                                       }}
                                       className={`w-full text-left rounded-lg px-2 py-1.5 text-[11px] flex items-center justify-between gap-1.5 cursor-pointer ${
                                         subTab === "assignments"
-                                          ? "bg-violet-50 dark:bg-violet-950/40 text-violet-800 dark:text-violet-200 font-bold"
+                                          ? "bg-blue-50 dark:bg-blue-950/40 text-blue-800 dark:text-blue-200 font-bold"
                                           : "text-slate-600 dark:text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800/60"
                                       }`}
                                     >
@@ -989,7 +989,12 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             <div className="space-y-5">
               <Card className="p-6 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
-                  <Badge variant="purple">Module {activeMod.module_order}</Badge>
+                  <Badge
+                    variant="cyan"
+                    className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                  >
+                    Module {activeMod.module_order}
+                  </Badge>
                   <span className="text-xs text-slate-500">
                     {modLessons.filter((l) => completedLessonIds.has(l.id)).length} /{" "}
                     {modLessons.length} Submodules Completed
@@ -1011,7 +1016,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                           onClick={() => setActiveSubmoduleIdx(sIdx)}
                           className={`inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold cursor-pointer border ${
                             active
-                              ? "border-violet-600 bg-violet-600 text-white"
+                              ? "border-2 border-blue-600 bg-white dark:bg-slate-900 text-blue-700 dark:text-blue-200"
                               : done
                                 ? "border-emerald-300 bg-emerald-50 dark:bg-emerald-950/30 text-emerald-700 dark:text-emerald-300"
                                 : "border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800"
@@ -1074,7 +1079,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                               href={activeLesson.video_url}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-violet-700 dark:text-cyan-400 hover:underline"
+                              className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-700 dark:text-cyan-400 hover:underline"
                             >
                               <PlayCircle className="h-4 w-4" />
                               Open External Video Link
@@ -1206,7 +1211,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {modMaterials.length > 0 && (
                 <Card className="p-6 space-y-3">
                   <h3 className="font-bold flex items-center gap-2">
-                    <BookOpen className="h-4 w-4 text-violet-600" />
+                    <BookOpen className="h-4 w-4 text-blue-600" />
                     Additional Study Materials
                   </h3>
                   {modMaterials.map((mat) => (
@@ -1442,7 +1447,14 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                         <Card className="p-6 space-y-4">
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
-                              <Badge variant={ex.is_final_exam || ex.camera_required ? "purple" : "cyan"}>
+                              <Badge
+                                variant="cyan"
+                                className={
+                                  ex.is_final_exam || ex.camera_required
+                                    ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                                    : undefined
+                                }
+                              >
                                 {ex.is_final_exam
                                   ? `Final Course Assessment (${validQs.length} Concepts • 75% for Certificate)`
                                   : `Week ${exWeekNum ?? Math.ceil((exMod?.module_order ?? 2) / 2)} Topic Quiz`}
@@ -1506,9 +1518,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                           )}
 
                           {ex.camera_required && (
-                            <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/30 p-4 space-y-3 text-xs">
+                            <div className="rounded-xl border border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/30 p-4 space-y-3 text-xs">
                               <p className="font-bold flex items-center gap-1.5 text-sm">
-                                <Camera className="h-4 w-4 text-violet-600" />
+                                <Camera className="h-4 w-4 text-blue-600" />
                                 Consent-Based Camera Identity Verification
                               </p>
                               <p className="text-slate-600 dark:text-slate-300">
@@ -1581,7 +1593,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                             </div>
                           )}
 
-                          <div className="rounded-xl border border-violet-200 dark:border-violet-800/70 bg-gradient-to-br from-violet-50/60 to-cyan-50/40 dark:from-violet-950/30 dark:to-cyan-950/20 p-5 text-center space-y-2.5">
+                          <div className="rounded-xl border border-blue-200 dark:border-blue-800/70 bg-gradient-to-br from-blue-50/60 to-cyan-50/40 dark:from-blue-950/30 dark:to-cyan-950/20 p-5 text-center space-y-2.5">
                             <p className="text-base font-extrabold">Ready to Start the Assessment?</p>
                             <p className="text-xs text-slate-600 dark:text-slate-300">
                               Once you start, you have <strong>{ex.duration_minutes} minutes</strong> to complete {validQs.length} questions ({ex.pass_percentage || "75"}% passing score).
@@ -1589,6 +1601,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                             <Button
                               disabled={!prereqSubmodulesDone || validQs.length === 0}
                               onClick={() => beginExam(ex)}
+                              className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
                             >
                               {myAttempts.length > 0
                                 ? ex.is_final_exam
@@ -1622,7 +1635,12 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                 <Card className="p-6 space-y-5">
                   <div className="flex items-center justify-between border-b border-slate-200 dark:border-slate-800 pb-4">
                     <div>
-                      <Badge variant="purple">Live Evaluated Exam</Badge>
+                      <Badge
+                        variant="cyan"
+                        className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                      >
+                        Live Evaluated Exam
+                      </Badge>
                       <h3 className="text-lg font-bold mt-1">Randomized Examination</h3>
                     </div>
                     <div className="flex items-center gap-4 text-sm font-mono font-bold">
@@ -1642,11 +1660,12 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                         </p>
                         <Badge
                           variant={
+                            q.question_type === "text" ? "warning" : "cyan"
+                          }
+                          className={
                             q.question_type === "programming"
-                              ? "purple"
-                              : q.question_type === "text"
-                                ? "warning"
-                                : "cyan"
+                              ? "bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                              : undefined
                           }
                         >
                           {q.question_type === "programming"
@@ -1704,12 +1723,15 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           {subTab === "assignments" && (
             <div className="space-y-5">
               {moduleAssignments.length > 0 && (
-                <Card className="p-4 border-violet-200 dark:border-violet-800 bg-violet-50/50 dark:bg-violet-950/20 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <Card className="p-4 border-blue-200 dark:border-blue-800 bg-blue-50/50 dark:bg-blue-950/20 flex flex-wrap items-center justify-between gap-2 text-xs">
                   <span>
                     <strong>Module Written Practice:</strong> Write your summary or solution after
                     completing each module. No 80% minimum marks required on module assignments.
                   </span>
-                  <Badge variant="purple">
+                  <Badge
+                    variant="cyan"
+                    className="bg-blue-50 text-blue-700 border-blue-200 dark:bg-blue-950/60 dark:text-blue-300 dark:border-blue-800"
+                  >
                     {data.eligibility.details.moduleAssignmentsAttempted ?? 0} /{" "}
                     {moduleAssignments.length} Written
                   </Badge>
@@ -1840,7 +1862,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                       <Badge>{th.author_role}</Badge>
                     </div>
                     <p className="text-sm text-slate-600 dark:text-slate-400">{th.content}</p>
-                    <div className="space-y-2 pl-4 border-l-2 border-violet-300 dark:border-violet-800">
+                    <div className="space-y-2 pl-4 border-l-2 border-blue-300 dark:border-blue-800">
                       {replies.map((r) => (
                         <div key={r.id} className="text-xs">
                           <strong>{r.author_name} ({r.author_role}):</strong> {r.content}
