@@ -12,7 +12,6 @@ import {
   Clock,
   FileBadge2,
   Loader2,
-  LocateFixed,
   MailCheck,
   MapPin,
   ShieldCheck,
@@ -133,8 +132,6 @@ function RegisterContent() {
   const {
     colleges: matchingColleges,
     searchingColleges,
-    detectingLocation,
-    locationError,
     requestLocationAccess,
   } = useLocationColleges({
     query: collegeValue,
@@ -149,9 +146,18 @@ function RegisterContent() {
         setCustomCityMode(!list.includes(loc.city));
         setValue("place", loc.city, { shouldDirty: true });
       }
-      setCollegeDropdownOpen(true);
     },
   });
+
+  const autoLocPromptedRef = useRef(false);
+  useEffect(() => {
+    if (accountType === "student" && !autoLocPromptedRef.current) {
+      autoLocPromptedRef.current = true;
+      if (!cityValue && !stateValue) {
+        void requestLocationAccess({ silent: true });
+      }
+    }
+  }, [accountType, cityValue, stateValue, requestLocationAccess]);
 
   const handleIdCardUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -548,37 +554,6 @@ function RegisterContent() {
 
                 {accountType === "student" ? (
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 px-3 py-2">
-                      <span className="text-[11px] text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
-                        <MapPin className="h-3.5 w-3.5 text-[#2F71E3] shrink-0" />
-                        {locationError
-                          ? locationError
-                          : "Use location access or choose State/City to see nearby colleges."}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={detectingLocation}
-                        onClick={async () => {
-                          const loc = await requestLocationAccess({ silent: false });
-                          if (loc && (loc.city || loc.state)) {
-                            toast({
-                              type: "success",
-                              title: "Location Detected",
-                              description: `Loaded colleges near ${[loc.city, loc.state].filter(Boolean).join(", ")}.`,
-                            });
-                          }
-                        }}
-                      >
-                        {detectingLocation ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin text-[#2F71E3]" />
-                        ) : (
-                          <LocateFixed className="h-3.5 w-3.5 text-[#2F71E3]" />
-                        )}
-                        {detectingLocation ? "Detecting..." : "Use My Location"}
-                      </Button>
-                    </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div
                       className="relative"

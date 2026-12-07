@@ -4,9 +4,33 @@ import { matchIndianState } from "@/lib/data/india-colleges";
 export const dynamic = "force-dynamic";
 
 export async function GET(req: NextRequest) {
+  const auto = req.nextUrl.searchParams.get("auto");
   const lat = req.nextUrl.searchParams.get("lat")?.trim();
   const lon = req.nextUrl.searchParams.get("lon")?.trim();
   const pincode = req.nextUrl.searchParams.get("pincode")?.trim();
+
+  // 0. Automatic Vercel Edge/Server IP geolocation fallback (when browser GPS is unavailable)
+  if (auto === "1") {
+    const rawCity = req.headers.get("x-vercel-ip-city") || "";
+    const rawRegion = req.headers.get("x-vercel-ip-country-region") || "";
+    const rawLat = req.headers.get("x-vercel-ip-latitude") || "";
+    const rawLon = req.headers.get("x-vercel-ip-longitude") || "";
+    const decodedCity = rawCity ? decodeURIComponent(rawCity).trim() : "";
+    const decodedRegion = rawRegion ? decodeURIComponent(rawRegion).trim() : "";
+    const matchedState = matchIndianState(decodedRegion);
+    if (decodedCity || matchedState) {
+      return NextResponse.json({
+        city: decodedCity,
+        district: "",
+        state: matchedState,
+        pincode: "",
+        lat: rawLat || undefined,
+        lon: rawLon || undefined,
+        source: "vercel_geo",
+      });
+    }
+    return NextResponse.json({ city: "", state: "", pincode: "", source: "none" });
+  }
 
   // 1. Pincode Lookup (India Post + Nominatim fallback)
   if (pincode && /^\d{6}$/.test(pincode)) {

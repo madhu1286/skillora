@@ -133,26 +133,76 @@ export function useLocationColleges(params: {
               onDetectedRef.current?.(resolved);
               resolve(resolved);
             } catch {
-              if (!opts?.silent) {
-                setLocationError("GPS captured; loading nearby colleges.");
+              // Fall back silently to Vercel IP geo if reverse geocode failed
+              try {
+                const autoRes = await fetch("/api/location/lookup?auto=1", { cache: "no-store" });
+                const autoJson = (await autoRes.json()) as {
+                  city?: string;
+                  state?: string;
+                  pincode?: string;
+                  lat?: string;
+                  lon?: string;
+                };
+                if (autoJson.lat && autoJson.lon) {
+                  setCoords({ lat: Number(autoJson.lat), lon: Number(autoJson.lon) });
+                }
+                if (autoJson.city || autoJson.state) {
+                  const resolved: DetectedLocation = {
+                    city: autoJson.city || "",
+                    state: matchIndianState(autoJson.state || ""),
+                    pincode: autoJson.pincode || "",
+                  };
+                  setDetectedLabel([resolved.city, resolved.state].filter(Boolean).join(", "));
+                  onDetectedRef.current?.(resolved);
+                  resolve(resolved);
+                  return;
+                }
+              } catch {
+                // Ignore fallback failure
               }
               resolve(null);
             } finally {
               setDetectingLocation(false);
             }
           },
-          (err) => {
+          async (err) => {
             setDetectingLocation(false);
-            if (!opts?.silent) {
+            if (err.code !== err.PERMISSION_DENIED) {
+              // Desktop browsers without GPS hardware often emit POSITION_UNAVAILABLE: fall back silently to IP geo
+              try {
+                const autoRes = await fetch("/api/location/lookup?auto=1", { cache: "no-store" });
+                const autoJson = (await autoRes.json()) as {
+                  city?: string;
+                  state?: string;
+                  pincode?: string;
+                  lat?: string;
+                  lon?: string;
+                };
+                if (autoJson.lat && autoJson.lon) {
+                  setCoords({ lat: Number(autoJson.lat), lon: Number(autoJson.lon) });
+                }
+                if (autoJson.city || autoJson.state) {
+                  const resolved: DetectedLocation = {
+                    city: autoJson.city || "",
+                    state: matchIndianState(autoJson.state || ""),
+                    pincode: autoJson.pincode || "",
+                  };
+                  setDetectedLabel([resolved.city, resolved.state].filter(Boolean).join(", "));
+                  onDetectedRef.current?.(resolved);
+                  resolve(resolved);
+                  return;
+                }
+              } catch {
+                // Ignore
+              }
+            } else if (!opts?.silent) {
               setLocationError(
-                err.code === err.PERMISSION_DENIED
-                  ? "Location permission denied — type your City/Place, State, or Pincode below to see colleges."
-                  : "Unable to read GPS location right now — type your City/Place or Pincode below."
+                "Location permission blocked in Chrome — type City/Place, State, or Pincode to view colleges."
               );
             }
             resolve(null);
           },
-          { enableHighAccuracy: false, timeout: 8000, maximumAge: 60000 }
+          { enableHighAccuracy: false, timeout: 10000, maximumAge: 300000 }
         );
       });
     },

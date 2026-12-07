@@ -12,7 +12,6 @@ import {
   CreditCard,
   ExternalLink,
   Loader2,
-  LocateFixed,
   MapPin,
   MessageCircle,
   ShieldCheck,
@@ -155,9 +154,6 @@ function RegistrationWizard() {
   const {
     colleges: matchingColleges,
     searchingColleges,
-    detectingLocation,
-    detectedLabel,
-    locationError,
     coords,
     requestLocationAccess,
     lookupPincode,
@@ -182,18 +178,10 @@ function RegistrationWizard() {
     if (step === 2 && !autoLocationAskedRef.current) {
       autoLocationAskedRef.current = true;
       if (!form.place && !form.state) {
-        void requestLocationAccess({ silent: false }).then((loc) => {
-          if (loc && (loc.city || loc.state)) {
-            toast({
-              type: "success",
-              title: "Location Detected",
-              description: `Showing colleges near ${[loc.city, loc.state].filter(Boolean).join(", ")}.`,
-            });
-          }
-        });
+        void requestLocationAccess({ silent: true });
       }
     }
-  }, [step, form.place, form.state, requestLocationAccess, toast]);
+  }, [step, form.place, form.state, requestLocationAccess]);
 
   const step2Fields: Array<{
     key: Exclude<keyof typeof form, "preferredMentorId">;
@@ -572,55 +560,7 @@ function RegistrationWizard() {
 
       {step === 2 && (
         <Card className="p-6 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 dark:border-slate-800 pb-3">
-            <div>
-              <h2 className="text-xl font-bold">Step 2: Student Registration Details</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Allow location access or type your City / State / Pincode to see matching colleges automatically.
-              </p>
-            </div>
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              disabled={detectingLocation}
-              onClick={async () => {
-                const loc = await requestLocationAccess({ silent: false });
-                if (loc && (loc.city || loc.state)) {
-                  toast({
-                    type: "success",
-                    title: "Location Access Granted",
-                    description: `Found ${[loc.city, loc.state].filter(Boolean).join(", ")} — nearby colleges updated below.`,
-                  });
-                }
-              }}
-              className="shrink-0"
-            >
-              {detectingLocation ? (
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600" />
-              ) : (
-                <LocateFixed className="h-3.5 w-3.5 text-blue-600" />
-              )}
-              {detectingLocation ? "Detecting Location..." : "Use My Location"}
-            </Button>
-          </div>
-
-          {(detectedLabel || locationError) && (
-            <div
-              className={`rounded-xl px-3.5 py-2.5 text-xs flex items-center justify-between gap-2 border ${
-                detectedLabel
-                  ? "border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 text-emerald-800 dark:text-emerald-200"
-                  : "border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 text-amber-800 dark:text-amber-200"
-              }`}
-            >
-              <span className="flex items-center gap-2">
-                <MapPin className="h-3.5 w-3.5 shrink-0" />
-                {detectedLabel
-                  ? `Detected Location: ${detectedLabel} — matching colleges are shown below.`
-                  : locationError}
-              </span>
-            </div>
-          )}
+          <h2 className="text-xl font-bold">Step 2: Student Registration Details</h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             {step2Fields.map((f) => {
