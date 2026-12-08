@@ -114,12 +114,12 @@ export function PublicNavbar() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-[var(--border)] bg-[var(--card)]/85 backdrop-blur-lg">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-2 px-4 sm:px-6 lg:px-8">
         <Link href="/" className="shrink-0">
           <GrinditUpLogo size="sm" />
         </Link>
 
-        <nav className="hidden xl:flex items-center gap-1">
+        <nav className="hidden xl:flex items-center gap-0.5">
           {navItems.map((item) => {
             const active =
               item.href === "/"
@@ -131,7 +131,7 @@ export function PublicNavbar() {
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "rounded-lg px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors",
+                  "rounded-lg px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
                   active
                     ? "bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-cyan-300"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
@@ -143,20 +143,20 @@ export function PublicNavbar() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           <Link
             href="/verify"
-            className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100"
           >
-            <ShieldCheck className="h-3.5 w-3.5" />
+            <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
             Verify ID
           </Link>
 
           {user ? (
-            <div className="hidden sm:flex items-center gap-2" ref={menuRef}>
-              <Link href={portalHref}>
-                <Button variant="primary" size="sm">
-                  <LayoutDashboard className="h-3.5 w-3.5" />
+            <div className="hidden sm:flex items-center gap-2 shrink-0" ref={menuRef}>
+              <Link href={portalHref} className="shrink-0">
+                <Button variant="primary" size="sm" className="whitespace-nowrap">
+                  <LayoutDashboard className="h-3.5 w-3.5 shrink-0" />
                   {portalLabel}
                 </Button>
               </Link>
@@ -165,19 +165,19 @@ export function PublicNavbar() {
                 <button
                   type="button"
                   onClick={() => setUserMenuOpen((v) => !v)}
-                  className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] pl-1.5 pr-2.5 py-1 transition-colors cursor-pointer"
+                  className="flex items-center gap-2 rounded-full border border-[var(--border)] bg-[var(--card)] hover:border-[var(--primary)] pl-1.5 pr-2.5 py-1 whitespace-nowrap shrink-0 transition-colors cursor-pointer"
                   aria-haspopup="menu"
                   aria-expanded={userMenuOpen}
                 >
                   <img
                     src={avatarSrc}
                     alt={user.full_name}
-                    className="h-6 w-6 rounded-full object-cover"
+                    className="h-6 w-6 rounded-full object-cover shrink-0"
                   />
-                  <span className="text-xs font-semibold max-w-[110px] truncate">
+                  <span className="text-xs font-semibold max-w-[96px] truncate">
                     {user.full_name}
                   </span>
-                  <ChevronDown className="h-3.5 w-3.5 opacity-60" />
+                  <ChevronDown className="h-3.5 w-3.5 opacity-60 shrink-0" />
                 </button>
 
                 {userMenuOpen && (
@@ -212,28 +212,15 @@ export function PublicNavbar() {
                 )}
               </div>
             </div>
-          ) : authChecked ? (
-            <div className="hidden sm:flex items-center gap-2">
-              <Link href="/login">
-                <Button variant="outline" size="sm">
-                  Login
-                </Button>
-              </Link>
-              <Link href="/register">
-                <Button variant="primary" size="sm">
-                  Register
-                </Button>
-              </Link>
-            </div>
           ) : (
-            <div className="hidden sm:flex items-center gap-2">
+            <div className="hidden sm:flex items-center gap-2 shrink-0">
               <Link href="/login">
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" className="whitespace-nowrap">
                   Login
                 </Button>
               </Link>
               <Link href="/register">
-                <Button variant="primary" size="sm">
+                <Button variant="primary" size="sm" className="whitespace-nowrap">
                   Register
                 </Button>
               </Link>
