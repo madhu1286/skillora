@@ -16,6 +16,7 @@ import {
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { CollegeAutocompleteInput } from "@/components/ui/college-autocomplete";
 import { useToast } from "@/components/ui/toast";
 import { formatCurrency, formatDate } from "@/lib/utils";
 
@@ -464,10 +465,10 @@ export function WorkshopsCatalogClient({
                   </div>
                   <div>
                     <label className="text-xs font-semibold">College (Optional)</label>
-                    <Input
-                      placeholder="College / Institute"
+                    <CollegeAutocompleteInput
+                      placeholder="Type college name..."
                       value={form.collegeName}
-                      onChange={(e) => setForm({ ...form, collegeName: e.target.value })}
+                      onChange={(val) => setForm({ ...form, collegeName: val })}
                       className="mt-1"
                     />
                   </div>

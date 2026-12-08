@@ -18,6 +18,7 @@ import {
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
+import { CollegeAutocompleteInput } from "@/components/ui/college-autocomplete";
 import { useToast } from "@/components/ui/toast";
 import { cn, formatDate } from "@/lib/utils";
 
@@ -540,11 +541,11 @@ export function CollegeWorkshopClient({
                         <Building2 className="h-3.5 w-3.5 text-violet-600" />
                         College Name *
                       </label>
-                      <Input
+                      <CollegeAutocompleteInput
                         required
-                        placeholder="e.g. RV College of Engineering"
+                        placeholder="Type college name to search..."
                         value={collegeName}
-                        onChange={(e) => setCollegeName(e.target.value)}
+                        onChange={setCollegeName}
                         className="mt-1"
                       />
                     </div>
