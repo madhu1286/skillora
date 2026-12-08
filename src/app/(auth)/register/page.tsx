@@ -7,11 +7,14 @@ import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import {
+  ArrowLeft,
+  ArrowRight,
   Building2,
   CheckCircle2,
   Clock,
   FileBadge2,
   Loader2,
+  Lock,
   MailCheck,
   MapPin,
   ShieldCheck,
@@ -67,6 +70,7 @@ function RegisterContent() {
     typeParam === "faculty" || typeParam === "mentor" ? typeParam : "student";
 
   const [accountType, setAccountType] = useState<AccountType>(initialType);
+  const [step, setStep] = useState<1 | 2>(1);
   const [submitting, setSubmitting] = useState(false);
   const [pendingMessage, setPendingMessage] = useState<string | null>(null);
   const [collegeDropdownOpen, setCollegeDropdownOpen] = useState(false);
@@ -87,6 +91,7 @@ function RegisterContent() {
     handleSubmit,
     watch,
     setValue,
+    trigger,
     formState: { errors },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -269,14 +274,30 @@ function RegisterContent() {
     }
   };
 
+  const handleProceedToNextStep = async () => {
+    if (!isEmailVerified) {
+      toast({
+        type: "error",
+        title: "Email Verification Required",
+        description:
+          "Your Email / Gmail is not verified yet. Verify it with OTP before proceeding to the next step.",
+      });
+      return;
+    }
+    const validStep1 = await trigger(["fullName", "phone", "email"]);
+    if (!validStep1) return;
+    setStep(2);
+  };
+
   const onSubmit = async (values: RegisterValues) => {
     const normalizedEmail = values.email.trim().toLowerCase();
-    if (verifiedEmail !== normalizedEmail && otpInput.trim().length !== 6) {
+    if (!isEmailVerified || verifiedEmail !== normalizedEmail) {
+      setStep(1);
       toast({
         type: "error",
         title: "Gmail OTP Verification Required",
         description:
-          "Please click Send OTP beside your email and verify the 6-digit code sent to your inbox.",
+          "Please verify your Email / Gmail address with the 6-digit OTP before proceeding to the next step.",
       });
       return;
     }
@@ -309,7 +330,7 @@ function RegisterContent() {
           experienceYears: values.experienceYears ? Number(values.experienceYears) : undefined,
           institutionName: values.institutionName,
           idCardUrl: values.idCardUrl,
-          emailOtp: verifiedEmail === normalizedEmail ? undefined : otpInput.trim(),
+          emailOtp: otpInput.trim() || undefined,
           password: values.password,
         }),
       });
@@ -375,182 +396,291 @@ function RegisterContent() {
             </div>
           ) : (
             <>
-              <div>
-                <Badge variant="cyan">Create Grindit Up Account</Badge>
-                <h1 className="text-2xl font-extrabold mt-2">
-                  Join Grindit Up Today
-                </h1>
-                <p className="text-xs text-slate-500 mt-1">
-                  Select your role and create your account with your own personal password.
-                </p>
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <Badge variant="cyan">Create Grindit Up Account</Badge>
+                  <h1 className="text-2xl font-extrabold mt-2">
+                    Join Grindit Up Today
+                  </h1>
+                  <p className="text-xs text-slate-500 mt-1">
+                    {step === 1
+                      ? "Step 1: Verify your Email / Gmail address before proceeding to profile setup."
+                      : "Step 2: Complete your academic or faculty details and create your password."}
+                  </p>
+                </div>
+                <span className="shrink-0 rounded-full border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900 px-3 py-1 text-xs font-bold text-slate-600 dark:text-slate-300">
+                  Step {step} of 2
+                </span>
               </div>
 
-              {/* Account Type Selector */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                {[
-                  {
-                    id: "student" as const,
-                    title: "Student",
-                    desc: "Instant access to courses & internships",
-                  },
-                  {
-                    id: "faculty" as const,
-                    title: "Faculty",
-                    desc: "Teaches courses, internships & workshops",
-                  },
-                  {
-                    id: "mentor" as const,
-                    title: "Mentor",
-                    desc: "Observes progress & assignments",
-                  },
-                ].map((opt) => (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setAccountType(opt.id)}
-                    className={cn(
-                      "rounded-xl border p-3 text-left transition-all cursor-pointer",
-                      accountType === opt.id
-                        ? "border-violet-600 bg-violet-50/70 dark:bg-violet-950/40 ring-2 ring-violet-500"
-                        : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
-                    )}
-                  >
-                    <p className="text-sm font-bold">{opt.title}</p>
-                    <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
-                  </button>
-                ))}
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => setStep(1)}
+                  className={cn(
+                    "rounded-xl px-3 py-2 text-left text-xs font-bold border transition-colors cursor-pointer",
+                    step === 1
+                      ? "border-violet-600 bg-violet-600 text-white"
+                      : "border-emerald-200 dark:border-emerald-800 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300"
+                  )}
+                >
+                  1. Verify Gmail {isEmailVerified ? "✓" : ""}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleProceedToNextStep()}
+                  disabled={!isEmailVerified}
+                  className={cn(
+                    "rounded-xl px-3 py-2 text-left text-xs font-bold border transition-colors flex items-center justify-between gap-2",
+                    step === 2 && isEmailVerified
+                      ? "border-violet-600 bg-violet-600 text-white cursor-pointer"
+                      : isEmailVerified
+                      ? "border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 hover:border-violet-400 cursor-pointer"
+                      : "border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-900/60 text-slate-400 cursor-not-allowed"
+                  )}
+                >
+                  <span>2. Profile &amp; Password</span>
+                  {!isEmailVerified && <Lock className="h-3.5 w-3.5 shrink-0" />}
+                </button>
               </div>
 
-              {accountType !== "student" ? (
-                <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
-                  <Clock className="h-4 w-4 shrink-0 mt-0.5" />
-                  <span>
-                    <strong>Admin Verification Required:</strong> After you create your{" "}
-                    <strong className="uppercase">{accountType}</strong> account, an Admin must accept and verify your request before you can sign in.
-                  </span>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
-                  <CheckCircle2 className="h-4 w-4 shrink-0" />
-                  <span>Student accounts activate immediately upon creation.</span>
-                </div>
+              {step === 1 && (
+                <>
+                  {/* Account Type Selector */}
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                    {[
+                      {
+                        id: "student" as const,
+                        title: "Student",
+                        desc: "Instant access to courses & internships",
+                      },
+                      {
+                        id: "faculty" as const,
+                        title: "Faculty",
+                        desc: "Teaches courses, internships & workshops",
+                      },
+                      {
+                        id: "mentor" as const,
+                        title: "Mentor",
+                        desc: "Observes progress & assignments",
+                      },
+                    ].map((opt) => (
+                      <button
+                        key={opt.id}
+                        type="button"
+                        onClick={() => setAccountType(opt.id)}
+                        className={cn(
+                          "rounded-xl border p-3 text-left transition-all cursor-pointer",
+                          accountType === opt.id
+                            ? "border-violet-600 bg-violet-50/70 dark:bg-violet-950/40 ring-2 ring-violet-500"
+                            : "border-slate-200 dark:border-slate-800 hover:border-slate-300"
+                        )}
+                      >
+                        <p className="text-sm font-bold">{opt.title}</p>
+                        <p className="text-[11px] text-slate-500 mt-0.5">{opt.desc}</p>
+                      </button>
+                    ))}
+                  </div>
+
+                  {accountType !== "student" ? (
+                    <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-start gap-2">
+                      <Clock className="h-4 w-4 shrink-0 mt-0.5" />
+                      <span>
+                        <strong>Admin Verification Required:</strong> After you create your{" "}
+                        <strong className="uppercase">{accountType}</strong> account, an Admin must accept and verify your request before you can sign in.
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                      <CheckCircle2 className="h-4 w-4 shrink-0" />
+                      <span>Student accounts activate immediately upon creation.</span>
+                    </div>
+                  )}
+                </>
               )}
 
-              <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div>
-                    <label className="text-xs font-semibold">Full Name *</label>
-                    <Input
-                      placeholder="Your full name"
-                      className="mt-1"
-                      {...register("fullName")}
-                    />
-                    {errors.fullName && (
-                      <p className="text-xs text-rose-500 mt-1">
-                        {errors.fullName.message}
-                      </p>
-                    )}
-                  </div>
-                  <div>
-                    <label className="text-xs font-semibold">Phone Number *</label>
-                    <Input
-                      placeholder="+91 98765 43210"
-                      className="mt-1"
-                      {...register("phone")}
-                    />
-                    {errors.phone && (
-                      <p className="text-xs text-rose-500 mt-1">
-                        {errors.phone.message}
-                      </p>
-                    )}
-                  </div>
-                </div>
+              <form
+                onSubmit={(e) => {
+                  if (step === 1) {
+                    e.preventDefault();
+                    void handleProceedToNextStep();
+                    return;
+                  }
+                  return handleSubmit(onSubmit)(e);
+                }}
+                className="space-y-4"
+              >
+                {step === 1 && (
+                  <>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div>
+                        <label className="text-xs font-semibold">Full Name *</label>
+                        <Input
+                          placeholder="Your full name"
+                          className="mt-1"
+                          {...register("fullName")}
+                        />
+                        {errors.fullName && (
+                          <p className="text-xs text-rose-500 mt-1">
+                            {errors.fullName.message}
+                          </p>
+                        )}
+                      </div>
+                      <div>
+                        <label className="text-xs font-semibold">Phone Number *</label>
+                        <Input
+                          placeholder="+91 98765 43210"
+                          className="mt-1"
+                          {...register("phone")}
+                        />
+                        {errors.phone && (
+                          <p className="text-xs text-rose-500 mt-1">
+                            {errors.phone.message}
+                          </p>
+                        )}
+                      </div>
+                    </div>
 
-                <div className="space-y-2.5">
-                  <div className="flex items-center justify-between">
-                    <label className="text-xs font-semibold">
-                      Email / Gmail Address *
-                    </label>
-                    {isEmailVerified && (
-                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold">
-                        <MailCheck className="h-3.5 w-3.5" />
-                        Gmail Verified
-                      </span>
-                    )}
-                  </div>
-                  <div className="flex flex-col sm:flex-row gap-2">
-                    <Input
-                      type="email"
-                      placeholder="you@gmail.com"
-                      className="flex-1"
-                      {...register("email", {
-                        onChange: () => {
-                          if (verifiedEmail) setVerifiedEmail("");
-                          if (otpSentEmail) setOtpSentEmail("");
-                          setDevOtpHint(null);
-                        },
-                      })}
-                    />
-                    <Button
-                      type="button"
-                      variant={isEmailVerified ? "outline" : "cyan"}
-                      size="md"
-                      disabled={sendingOtp || cooldown > 0 || !emailValue}
-                      onClick={handleSendSignupOtp}
-                      className="shrink-0"
-                    >
-                      {sendingOtp
-                        ? "Sending..."
-                        : cooldown > 0
-                        ? `Resend (${cooldown}s)`
-                        : isEmailVerified
-                        ? "Verified ✓"
-                        : isOtpSentForCurrent
-                        ? "Resend OTP"
-                        : "Send OTP"}
-                    </Button>
-                  </div>
-                  {errors.email && (
-                    <p className="text-xs text-rose-500 mt-1">
-                      {errors.email.message}
-                    </p>
-                  )}
-
-                  {isOtpSentForCurrent && !isEmailVerified && (
-                    <div className="rounded-xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/70 dark:bg-cyan-950/30 p-3 space-y-2">
-                      <p className="text-xs font-semibold text-cyan-900 dark:text-cyan-200 flex items-center gap-1.5">
-                        <ShieldCheck className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
-                        Enter the 6-digit OTP sent to {emailValue}
-                      </p>
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between">
+                        <label className="text-xs font-semibold">
+                          Email / Gmail Address *
+                        </label>
+                        {isEmailVerified && (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2.5 py-0.5 text-[11px] font-bold">
+                            <MailCheck className="h-3.5 w-3.5" />
+                            Gmail Verified
+                          </span>
+                        )}
+                      </div>
                       <div className="flex flex-col sm:flex-row gap-2">
                         <Input
-                          maxLength={6}
-                          inputMode="numeric"
-                          placeholder="6-digit OTP"
-                          value={otpInput}
-                          onChange={(e) =>
-                            setOtpInput(e.target.value.replace(/\D/g, ""))
-                          }
-                          className="tracking-widest font-mono font-bold text-center sm:w-44"
+                          type="email"
+                          placeholder="you@gmail.com"
+                          className="flex-1"
+                          {...register("email", {
+                            onChange: () => {
+                              if (verifiedEmail) setVerifiedEmail("");
+                              if (otpSentEmail) setOtpSentEmail("");
+                              if (otpInput) setOtpInput("");
+                              setDevOtpHint(null);
+                              setStep(1);
+                            },
+                          })}
                         />
                         <Button
                           type="button"
-                          variant="primary"
+                          variant={isEmailVerified ? "outline" : "cyan"}
                           size="md"
-                          disabled={verifyingOtp || otpInput.trim().length !== 6}
-                          onClick={handleVerifySignupOtp}
+                          disabled={sendingOtp || cooldown > 0 || !emailValue}
+                          onClick={handleSendSignupOtp}
+                          className="shrink-0"
                         >
-                          {verifyingOtp ? "Verifying..." : "Verify OTP"}
+                          {sendingOtp
+                            ? "Sending..."
+                            : cooldown > 0
+                            ? `Resend (${cooldown}s)`
+                            : isEmailVerified
+                            ? "Verified ✓"
+                            : isOtpSentForCurrent
+                            ? "Resend OTP"
+                            : "Send OTP"}
                         </Button>
                       </div>
-                      {devOtpHint && (
-                        <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
-                          Local Dev Preview OTP (localhost only): <strong>{devOtpHint}</strong>
+                      {errors.email && (
+                        <p className="text-xs text-rose-500 mt-1">
+                          {errors.email.message}
                         </p>
                       )}
+
+                      {isOtpSentForCurrent && !isEmailVerified && (
+                        <div className="rounded-xl border border-cyan-200 dark:border-cyan-800 bg-cyan-50/70 dark:bg-cyan-950/30 p-3 space-y-2">
+                          <p className="text-xs font-semibold text-cyan-900 dark:text-cyan-200 flex items-center gap-1.5">
+                            <ShieldCheck className="h-4 w-4 text-cyan-600 dark:text-cyan-400" />
+                            Enter the 6-digit OTP sent to {emailValue}
+                          </p>
+                          <div className="flex flex-col sm:flex-row gap-2">
+                            <Input
+                              maxLength={6}
+                              inputMode="numeric"
+                              placeholder="6-digit OTP"
+                              value={otpInput}
+                              onChange={(e) =>
+                                setOtpInput(e.target.value.replace(/\D/g, ""))
+                              }
+                              className="tracking-widest font-mono font-bold text-center sm:w-44"
+                            />
+                            <Button
+                              type="button"
+                              variant="primary"
+                              size="md"
+                              disabled={verifyingOtp || otpInput.trim().length !== 6}
+                              onClick={handleVerifySignupOtp}
+                            >
+                              {verifyingOtp ? "Verifying..." : "Verify OTP"}
+                            </Button>
+                          </div>
+                          {devOtpHint && (
+                            <p className="text-[11px] font-mono text-amber-700 dark:text-amber-300">
+                              Local Dev Preview OTP (localhost only): <strong>{devOtpHint}</strong>
+                            </p>
+                          )}
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
+
+                    {!isEmailVerified && (
+                      <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-xs text-amber-800 dark:text-amber-200 flex items-center gap-2">
+                        <Lock className="h-4 w-4 shrink-0" />
+                        <span>
+                          Verify your Email / Gmail address via OTP before proceeding to the next step.
+                        </span>
+                      </div>
+                    )}
+
+                    <Button
+                      type="button"
+                      size="lg"
+                      disabled={!isEmailVerified}
+                      onClick={() => void handleProceedToNextStep()}
+                      className="w-full"
+                    >
+                      {isEmailVerified ? (
+                        <>
+                          Continue to Next Step
+                          <ArrowRight className="h-4 w-4" />
+                        </>
+                      ) : (
+                        <>
+                          <Lock className="h-4 w-4" />
+                          Verify Gmail to Proceed
+                        </>
+                      )}
+                    </Button>
+                  </>
+                )}
+
+                {step === 2 && isEmailVerified && (
+                  <>
+                    <div className="rounded-xl border border-emerald-200 dark:border-emerald-800 bg-emerald-50/70 dark:bg-emerald-950/30 px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+                      <div className="flex items-center gap-2 text-emerald-800 dark:text-emerald-200 min-w-0">
+                        <MailCheck className="h-4 w-4 shrink-0" />
+                        <span className="truncate">
+                          <strong className="uppercase">{accountType}</strong> •{" "}
+                          {fullNameValue || "Verified User"} ({emailValue})
+                        </span>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setStep(1)}
+                        className="shrink-0"
+                      >
+                        <ArrowLeft className="h-3.5 w-3.5" />
+                        Back
+                      </Button>
+                    </div>
 
                 {accountType === "student" ? (
                   <div className="space-y-3">
@@ -922,6 +1052,8 @@ function RegisterContent() {
                     ? "Create Student Account"
                     : `Request ${accountType === "faculty" ? "Faculty" : "Mentor"} Account`}
                 </Button>
+                  </>
+                )}
               </form>
 
               <p className="text-center text-xs text-slate-500">
