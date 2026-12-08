@@ -50,6 +50,7 @@ import {
   type CurriculumState,
 } from "@/components/portals/CourseCurriculumBuilder";
 import { Input, Select, Textarea } from "@/components/ui/input";
+import { CollegeAutocompleteInput } from "@/components/ui/college-autocomplete";
 import { PasswordInput } from "@/components/ui/password-input";
 import { ConfirmDialog, EmptyState, ErrorState, LoadingState } from "@/components/ui/states";
 import { useTheme, type BrandLogoPresetId } from "@/components/ui/theme-provider";
@@ -2247,15 +2248,15 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                   <div className="space-y-3">
                     <div>
                       <label className="text-xs font-semibold">
-                        Host College / Venue (Optional)
+                        College Name
                       </label>
-                      <Input
-                        placeholder="e.g. Main Auditorium, VR Siddhartha / Online"
+                      <CollegeAutocompleteInput
+                        placeholder="Type college name to fetch local colleges..."
                         value={newCollegeWorkshop.venueCollege}
-                        onChange={(e) =>
+                        onChange={(val) =>
                           setNewCollegeWorkshop({
                             ...newCollegeWorkshop,
-                            venueCollege: e.target.value,
+                            venueCollege: val,
                           })
                         }
                         className="mt-1"
@@ -2401,7 +2402,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                               <h4 className="font-bold text-base">{cw.title}</h4>
                               {cw.venue_college && (
                                 <p className="text-xs text-slate-500">
-                                  Venue / College: {cw.venue_college}
+                                  College: {cw.venue_college}
                                 </p>
                               )}
                               {cw.members_going && (
@@ -2595,13 +2596,13 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                                     })
                                   }
                                 />
-                                <Input
-                                  placeholder="Host College / Venue"
+                                <CollegeAutocompleteInput
+                                  placeholder="College Name"
                                   value={editingCollegeWorkshop.venueCollege}
-                                  onChange={(e) =>
+                                  onChange={(val) =>
                                     setEditingCollegeWorkshop({
                                       ...editingCollegeWorkshop,
-                                      venueCollege: e.target.value,
+                                      venueCollege: val,
                                     })
                                   }
                                 />
