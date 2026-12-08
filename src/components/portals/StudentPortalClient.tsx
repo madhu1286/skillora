@@ -18,7 +18,6 @@ import {
   LayoutDashboard,
   Sparkles,
   Trophy,
-  UserCheck,
 } from "lucide-react";
 import {
   Bar,
@@ -213,11 +212,6 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  const [meetingForm, setMeetingForm] = useState({
-    mentorId: "",
-    scheduledAt: "",
-    topic: "",
-  });
   const [ticketForm, setTicketForm] = useState({
     subject: "",
     category: "general",
@@ -247,9 +241,6 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Failed to load portal");
       setData(json);
-      if (json.mentors?.[0]) {
-        setMeetingForm((p) => ({ ...p, mentorId: p.mentorId || json.mentors[0].id }));
-      }
       if (json.portfolio) {
         setPortfolioForm((p) => ({
           ...p,
@@ -294,7 +285,6 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
     { id: "courses", label: "My Courses & LMS", icon: <BookOpen className="h-4 w-4" /> },
     { id: "internships", label: "Internships", icon: <Briefcase className="h-4 w-4" /> },
     { id: "workshops", label: "Workshops", icon: <Calendar className="h-4 w-4" /> },
-    { id: "mentors", label: "Mentors & Meetings", icon: <UserCheck className="h-4 w-4" /> },
     { id: "certificates", label: "Certificates", icon: <Award className="h-4 w-4" /> },
     { id: "portfolio", label: "Portfolio & Badges", icon: <Trophy className="h-4 w-4" /> },
     { id: "careers", label: "Careers & Wishlist", icon: <Compass className="h-4 w-4" /> },
@@ -724,76 +714,6 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                   </Card>
                 );
               })}
-            </div>
-          )}
-
-          {/* MENTORS & MEETINGS */}
-          {tab === "mentors" && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <Card className="p-6 space-y-4">
-                <h3 className="font-bold text-lg">Book a 1:1 Mentor Meeting Slot</h3>
-                <Select
-                  value={meetingForm.mentorId}
-                  onChange={(e) => setMeetingForm({ ...meetingForm, mentorId: e.target.value })}
-                >
-                  {data.mentors.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.display_name} — {m.specialization} ({m.availability_status})
-                    </option>
-                  ))}
-                </Select>
-                <Input
-                  type="datetime-local"
-                  value={meetingForm.scheduledAt}
-                  onChange={(e) => setMeetingForm({ ...meetingForm, scheduledAt: e.target.value })}
-                />
-                <Input
-                  placeholder="Discussion topic (e.g. Portfolio review / Module 4 doubts)"
-                  value={meetingForm.topic}
-                  onChange={(e) => setMeetingForm({ ...meetingForm, topic: e.target.value })}
-                />
-                <Button
-                  onClick={() => {
-                    if (!meetingForm.scheduledAt || !meetingForm.topic) {
-                      toast({ type: "error", title: "Pick date/time and topic" });
-                      return;
-                    }
-                    studentAction(
-                      { action: "book_mentor_meeting", ...meetingForm },
-                      "Meeting Slot Requested"
-                    );
-                  }}
-                >
-                  Request Mentor Slot
-                </Button>
-              </Card>
-
-              <Card className="p-6 space-y-3">
-                <h3 className="font-bold text-lg">Scheduled & Past Mentor Sessions</h3>
-                {data.meetings.length === 0 ? (
-                  <EmptyState
-                    title="No meetings scheduled yet"
-                    description="Book a 1:1 slot with your assigned mentor for code reviews and career advice."
-                  />
-                ) : (
-                  data.meetings.map((m) => (
-                    <div
-                      key={m.id}
-                      className="rounded-xl border border-slate-200 dark:border-slate-800 p-3 flex items-center justify-between text-xs"
-                    >
-                      <div>
-                        <p className="font-bold text-sm">{m.topic}</p>
-                        <p className="text-slate-500">
-                          Mentor: {m.mentor_name} • {formatDate(m.scheduled_at)}
-                        </p>
-                      </div>
-                      <Badge variant={m.status === "confirmed" ? "success" : "warning"}>
-                        {m.status}
-                      </Badge>
-                    </div>
-                  ))
-                )}
-              </Card>
             </div>
           )}
 
