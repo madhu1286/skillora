@@ -76,11 +76,42 @@ export async function hasRealMailServer(email: string): Promise<boolean> {
   }
 }
 
-export type OtpVerificationScope = "signup" | "college_workshop";
+export type OtpVerificationScope = "signup" | "college_workshop" | "workshop";
+
+const OTP_SCOPE_CONFIG: Record<
+  OtpVerificationScope,
+  {
+    prefix: string;
+    purposePrompt: string;
+    subjectPrefix: string;
+    templateName: string;
+  }
+> = {
+  signup: {
+    prefix: "",
+    purposePrompt: "confirm your email and create your Grindit Up account",
+    subjectPrefix: "Grindit Up Verification Code",
+    templateName: "signup_email_otp",
+  },
+  college_workshop: {
+    prefix: "cw:",
+    purposePrompt:
+      "confirm your Gmail for the College Workshop so your certificate can be sent after completion",
+    subjectPrefix: "Grindit Up College Workshop Verification Code",
+    templateName: "college_workshop_email_otp",
+  },
+  workshop: {
+    prefix: "ws:",
+    purposePrompt:
+      "confirm your Gmail for Direct Workshop registration so your certificate can be sent after completion",
+    subjectPrefix: "Grindit Up Workshop Verification Code",
+    templateName: "workshop_email_otp",
+  },
+};
 
 function getOtpStorageKey(email: string, scope: OtpVerificationScope = "signup"): string {
   const normalized = email.trim().toLowerCase();
-  return scope === "college_workshop" ? `cw:${normalized}` : normalized;
+  return `${OTP_SCOPE_CONFIG[scope].prefix}${normalized}`;
 }
 
 export async function issueSignupOtp(params: {
@@ -96,6 +127,7 @@ export async function issueSignupOtp(params: {
   await ensureSignupOtpTable();
   const normalizedEmail = params.email.trim().toLowerCase();
   const scope: OtpVerificationScope = params.scope || "signup";
+  const scopeConfig = OTP_SCOPE_CONFIG[scope];
   const storageKey = getOtpStorageKey(normalizedEmail, scope);
 
   // Enforce 30-second cooldown between resend attempts
@@ -128,24 +160,16 @@ export async function issueSignupOtp(params: {
   );
 
   const displayName = params.fullName?.trim() || "Learner";
-  const purposePrompt =
-    scope === "college_workshop"
-      ? "confirm your Gmail for the College Workshop so your certificate can be sent after completion"
-      : "confirm your email and create your Grindit Up account";
 
   const mailResult = await sendEmail({
     to: normalizedEmail,
-    subject:
-      scope === "college_workshop"
-        ? `Grindit Up College Workshop Verification Code: ${otp}`
-        : `Grindit Up Verification Code: ${otp}`,
-    templateName:
-      scope === "college_workshop" ? "college_workshop_email_otp" : "signup_email_otp",
-    text: `Hi ${displayName}, your Grindit Up verification code is ${otp}. Enter it to ${purposePrompt}. This code expires in 10 minutes.`,
+    subject: `${scopeConfig.subjectPrefix}: ${otp}`,
+    templateName: scopeConfig.templateName,
+    text: `Hi ${displayName}, your Grindit Up verification code is ${otp}. Enter it to ${scopeConfig.purposePrompt}. This code expires in 10 minutes.`,
     html: `
       <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
         <h2 style="margin:0 0 8px;color:#4c1d95;">Verify Your Email — Grindit Up</h2>
-        <p style="color:#334155;font-size:14px;">Hi ${displayName}, enter this 6-digit verification code to ${purposePrompt}:</p>
+        <p style="color:#334155;font-size:14px;">Hi ${displayName}, enter this 6-digit verification code to ${scopeConfig.purposePrompt}:</p>
         <div style="margin:20px 0;padding:16px;background:#f8fafc;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
           ${otp}
         </div>

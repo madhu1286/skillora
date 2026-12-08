@@ -2,7 +2,10 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { ensureWorkshopCommunityColumns, query, queryOne } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/session";
-import { isDisposableEmailDomain } from "@/lib/auth/signup-otp";
+import {
+  consumeVerifiedSignupOtp,
+  isDisposableEmailDomain,
+} from "@/lib/auth/signup-otp";
 import { sendEmail } from "@/lib/notifications";
 import { checkRateLimit } from "@/lib/security/rate-limit";
 
@@ -62,6 +65,17 @@ export async function POST(req: NextRequest) {
 
     if (!workshop || workshop.status === "cancelled") {
       return NextResponse.json({ error: "Workshop is not available for registration" }, { status: 404 });
+    }
+
+    const otpVerified = await consumeVerifiedSignupOtp(normalizedEmail, "workshop");
+    if (!otpVerified) {
+      return NextResponse.json(
+        {
+          error:
+            "Please verify your Gmail with the 6-digit OTP first before confirming workshop registration.",
+        },
+        { status: 400 }
+      );
     }
 
     const sessionUser = await getSessionUser();

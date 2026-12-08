@@ -830,5 +830,19 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     );
     expect(updatedReg?.certificate_issued).toBe(true);
     expect(updatedReg?.certificate_code).toBe(cert.certificate_code);
+
+    // Direct Workshop OTP verification under workshop scope
+    const wsEmail = "direct.workshop@gmail.com";
+    const wsOtp = await issueSignupOtp({
+      email: wsEmail,
+      fullName: "JAI",
+      scope: "workshop",
+    });
+    expect(wsOtp.sent).toBe(true);
+    expect(await consumeVerifiedSignupOtp(wsEmail, "workshop")).toBe(false);
+    expect(
+      (await verifySignupOtpCode({ email: wsEmail, otp: wsOtp.devOtpPreview!, scope: "workshop" })).ok
+    ).toBe(true);
+    expect(await consumeVerifiedSignupOtp(wsEmail, "workshop")).toBe(true);
   });
 });
