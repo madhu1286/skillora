@@ -97,6 +97,7 @@ interface AdminData {
     fee_amount: string;
     instructor_id?: string | null;
     instructor_name: string | null;
+    sub_lecturers?: Array<{ id: string; full_name: string }>;
     mentor_id?: string | null;
     mentor_name?: string | null;
     status: string;
@@ -326,6 +327,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     courseType: "skill_program",
     feeAmount: "2999",
     instructorId: "",
+    subLecturerIds: [] as string[],
     mentorId: "",
     whatsappGroupLink: "",
   });
@@ -960,6 +962,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                         courseType: "skill_program",
                         feeAmount: "",
                         instructorId: "",
+                        subLecturerIds: [],
                         mentorId: "",
                         whatsappGroupLink: "",
                       })
@@ -1060,6 +1063,46 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     </Select>
                   </div>
                 </div>
+                {Number(newCourse.feeAmount || 0) > 0 && (
+                  <div className="space-y-1.5">
+                    <label className="text-xs font-semibold">
+                      Add Sub-Lecturers for Live Sessions (Optional — Paid Courses)
+                    </label>
+                    <div className="flex flex-wrap gap-2">
+                      {data.users
+                        .filter(
+                          (u) =>
+                            (u.role === "faculty" || u.role === "staff") &&
+                            u.id !== newCourse.instructorId
+                        )
+                        .map((s) => {
+                          const picked = newCourse.subLecturerIds.includes(s.id);
+                          return (
+                            <button
+                              key={s.id}
+                              type="button"
+                              onClick={() =>
+                                setNewCourse((p) => ({
+                                  ...p,
+                                  subLecturerIds: picked
+                                    ? p.subLecturerIds.filter((id) => id !== s.id)
+                                    : [...p.subLecturerIds, s.id],
+                                }))
+                              }
+                              className={`rounded-full px-3 py-1 text-xs font-semibold border transition-colors cursor-pointer ${
+                                picked
+                                  ? "bg-violet-600 text-white border-violet-600"
+                                  : "border-slate-300 dark:border-slate-700 hover:border-violet-500"
+                              }`}
+                            >
+                              {picked ? "✓ " : "+ "}
+                              {s.full_name}
+                            </button>
+                          );
+                        })}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <label className="text-xs font-semibold">
                     Course WhatsApp Group Link (Optional — shown to students after enrolling)
@@ -1096,6 +1139,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           ...newCourse,
                           feeAmount: Number(newCourse.feeAmount || 0),
                           instructorId: newCourse.instructorId || null,
+                          subLecturerIds: newCourse.subLecturerIds,
                           mentorId: newCourse.mentorId || null,
                           skillsCovered: ["Industry Lab", "Verified Exam"],
                           learningOutcomes: ["Master core curriculum"],
@@ -1112,6 +1156,7 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                           courseType: "skill_program",
                           feeAmount: "2999",
                           instructorId: "",
+                          subLecturerIds: [],
                           mentorId: "",
                           whatsappGroupLink: "",
                         });
@@ -1274,6 +1319,16 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                               })}
                           </Select>
                         </span>
+                        {Number(c.fee_amount) > 0 && (
+                          <span className="inline-flex items-center gap-1.5">
+                            • Sub-Lecturers:{" "}
+                            <strong>
+                              {(c.sub_lecturers || []).length > 0
+                                ? c.sub_lecturers!.map((s) => s.full_name).join(", ")
+                                : "None"}
+                            </strong>
+                          </span>
+                        )}
                       </div>
                     </div>
                     <div className="flex flex-wrap gap-2">

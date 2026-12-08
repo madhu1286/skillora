@@ -21,6 +21,7 @@ const createCourseSchema = z.object({
   courseType: z.enum(["skill_program", "certification", "bootcamp", "diploma"]),
   feeAmount: z.number().min(0, "Fee must be 0 or greater"),
   instructorId: z.string().uuid().optional().nullable(),
+  subLecturerIds: z.array(z.string().uuid()).optional().default([]),
   mentorId: z.string().uuid().optional().nullable(),
   skillsCovered: z.array(z.string()).default([]),
   learningOutcomes: z.array(z.string()).default([]),
@@ -107,6 +108,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (d.subLecturerIds && d.subLecturerIds.length > 0 && d.feeAmount > 0) {
+      for (const subId of d.subLecturerIds) {
+        if (subId && subId !== d.instructorId) {
+          await query(
+            `INSERT INTO course_sub_lecturers (course_id, lecturer_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [row!.id, subId]
+          );
+        }
+      }
+    }
+
     await logAudit({
       actorId: admin.id,
       actorRole: admin.role,
@@ -148,6 +160,7 @@ export async function PATCH(req: NextRequest) {
       feeAmount,
       duration,
       instructorId,
+      subLecturerIds,
       prerequisiteCourseId,
       recommendedCourseId,
       relationshipType,
@@ -210,6 +223,18 @@ export async function PATCH(req: NextRequest) {
           courseId,
         ]
       );
+      revalidatePublicPages();
+    } else if (action === "update_sub_lecturers") {
+      await query(`DELETE FROM course_sub_lecturers WHERE course_id = $1`, [courseId]);
+      const list = Array.isArray(subLecturerIds) ? (subLecturerIds as string[]) : [];
+      for (const subId of list) {
+        if (subId) {
+          await query(
+            `INSERT INTO course_sub_lecturers (course_id, lecturer_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [courseId, subId]
+          );
+        }
+      }
       revalidatePublicPages();
     } else if (action === "add_prerequisite" && prerequisiteCourseId) {
       await query(

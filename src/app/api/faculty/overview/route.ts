@@ -1,11 +1,17 @@
 import { NextResponse } from "next/server";
-import { query } from "@/lib/db";
+import { ensureCourseCurriculumColumns, query } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 
 export async function GET() {
   try {
     const user = await requireRole(["faculty", "admin"]);
-    const scopeCourse = user.role === "faculty" ? `WHERE c.instructor_id = $1` : ``;
+    await ensureCourseCurriculumColumns();
+
+    // Never show free courses in Faculty Portal; scope to paid courses where faculty is primary lecturer or sub-lecturer
+    const scopeCourse =
+      user.role === "faculty"
+        ? `WHERE c.fee_amount > 0 AND (c.instructor_id = $1 OR EXISTS (SELECT 1 FROM course_sub_lecturers csl WHERE csl.course_id = c.id AND csl.lecturer_id = $1))`
+        : `WHERE c.fee_amount > 0`;
     const scopeInternship = user.role === "faculty" ? `WHERE ip.instructor_id = $1` : ``;
     const params = user.role === "faculty" ? [user.id] : [];
 
@@ -15,6 +21,10 @@ export async function GET() {
       lessonsRes,
       materialsRes,
       assignmentsRes,
+      subLecturersRes,
+      availableFacultyRes,
+      liveClassesRes,
+      finalTestsRes,
       internshipsRes,
       internEnrollmentsRes,
       workshopsRes,
@@ -22,11 +32,12 @@ export async function GET() {
       notificationsRes,
     ] = await Promise.all([
       query(
-        `SELECT c.*, COUNT(DISTINCT e.user_id)::int AS enrolled_count
+        `SELECT c.*, u.full_name AS primary_lecturer_name, COUNT(DISTINCT e.user_id)::int AS enrolled_count
          FROM courses c
+         LEFT JOIN users u ON u.id = c.instructor_id
          LEFT JOIN enrollments e ON e.course_id = c.id AND e.status IN ('active', 'completed')
          ${scopeCourse}
-         GROUP BY c.id
+         GROUP BY c.id, u.full_name
          ORDER BY c.created_at DESC`,
         params
       ),
@@ -64,6 +75,41 @@ export async function GET() {
          ${scopeCourse}
          GROUP BY a.id, c.title
          ORDER BY a.created_at DESC`,
+        params
+      ),
+      query(
+        `SELECT csl.id, csl.course_id, csl.lecturer_id, u.full_name, u.email
+         FROM course_sub_lecturers csl
+         JOIN courses c ON c.id = csl.course_id
+         JOIN users u ON u.id = csl.lecturer_id
+         ${scopeCourse}
+         ORDER BY csl.created_at ASC`,
+        params
+      ),
+      query(
+        `SELECT id, full_name, email, role
+         FROM users
+         WHERE role IN ('faculty', 'staff') AND status = 'active'
+         ORDER BY full_name ASC`
+      ),
+      query(
+        `SELECT lc.*, c.title AS course_title, c.course_code, m.title AS module_title
+         FROM course_live_classes lc
+         JOIN courses c ON c.id = lc.course_id
+         LEFT JOIN course_modules m ON m.id = lc.module_id
+         ${scopeCourse}
+         ORDER BY lc.scheduled_at ASC`,
+        params
+      ),
+      query(
+        `SELECT e.id, e.course_id, e.title, e.description, e.pass_percentage::text,
+                e.duration_minutes, e.scheduled_at::text, c.title AS course_title,
+                (SELECT COUNT(*)::int FROM questions q WHERE q.exam_id = e.id) AS questions_count,
+                (SELECT COUNT(*)::int FROM quiz_attempts qa WHERE qa.exam_id = e.id) AS attempts_count
+         FROM main_examinations e
+         JOIN courses c ON c.id = e.course_id
+         ${scopeCourse} AND e.is_final_exam = TRUE
+         ORDER BY e.scheduled_at ASC NULLS LAST, e.created_at DESC`,
         params
       ),
       query(
@@ -106,12 +152,21 @@ export async function GET() {
         upcomingWorkshops: workshopsRes.rows.length,
         activeModules: modulesRes.rows.length,
         internSubmissions: internEnrollmentsRes.rows.length,
+        scheduledClasses: liveClassesRes.rows.length,
+        recordedVideos:
+          liveClassesRes.rows.filter((c) => Boolean((c as { recorded_video_url?: string | null }).recorded_video_url)).length +
+          lessonsRes.rows.filter((l) => Boolean((l as { video_url?: string | null }).video_url)).length,
+        sharedNotes: materialsRes.rows.length,
       },
       courses: coursesRes.rows,
       modules: modulesRes.rows,
       lessons: lessonsRes.rows,
       materials: materialsRes.rows,
       assignments: assignmentsRes.rows,
+      subLecturers: subLecturersRes.rows,
+      availableFaculty: availableFacultyRes.rows,
+      liveClasses: liveClassesRes.rows,
+      finalTests: finalTestsRes.rows,
       internships: internshipsRes.rows,
       internEnrollments: internEnrollmentsRes.rows,
       workshops: workshopsRes.rows,

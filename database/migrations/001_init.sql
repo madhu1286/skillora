@@ -208,6 +208,36 @@ CREATE TABLE IF NOT EXISTS course_mentors (
   UNIQUE(course_id, mentor_id)
 );
 
+-- 11b. Course Sub Lecturers (Additional lecturers for paid courses)
+CREATE TABLE IF NOT EXISTS course_sub_lecturers (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  lecturer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  UNIQUE(course_id, lecturer_id)
+);
+
+-- 11c. Course Live Classes (Schedule, Live Link, Recorded Video & Notes)
+CREATE TABLE IF NOT EXISTS course_live_classes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+  module_id UUID REFERENCES course_modules(id) ON DELETE SET NULL,
+  lecturer_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  lecturer_name TEXT,
+  title TEXT NOT NULL,
+  description TEXT,
+  scheduled_at TIMESTAMPTZ NOT NULL,
+  duration_minutes INTEGER NOT NULL DEFAULT 60,
+  meeting_link TEXT,
+  recorded_video_url TEXT,
+  notes_url TEXT,
+  notes_title TEXT,
+  status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'live', 'completed', 'cancelled')),
+  created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+);
+
 -- 12. Payments
 CREATE TABLE IF NOT EXISTS payments (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -344,6 +374,7 @@ CREATE TABLE IF NOT EXISTS main_examinations (
   duration_minutes INTEGER NOT NULL DEFAULT 20,
   pass_percentage NUMERIC(5,2) NOT NULL DEFAULT 75.00,
   max_attempts INTEGER NOT NULL DEFAULT 5,
+  scheduled_at TIMESTAMPTZ,
   randomize_questions BOOLEAN NOT NULL DEFAULT TRUE,
   randomize_options BOOLEAN NOT NULL DEFAULT TRUE,
   camera_required BOOLEAN NOT NULL DEFAULT FALSE,

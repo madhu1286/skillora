@@ -607,4 +607,105 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     const selectableAfter = await getSelectableMentorsForCourse(c2!.id);
     expect(selectableAfter.mentors.some((m) => m.id === mentorRow!.id)).toBe(true);
   });
+
+  it("excludes free courses from Faculty Portal queries, stores live classes/videos/notes/sub-lecturers, and unlocks paid course completion at >=40% on scheduled test", async () => {
+    const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+    const facultyUsers = await query<{ id: string; full_name: string }>(
+      `SELECT id, full_name FROM users WHERE role = 'faculty' AND status = 'active' ORDER BY created_at ASC LIMIT 2`
+    );
+    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'student' LIMIT 1`);
+    expect(facultyUsers.rows.length).toBeGreaterThanOrEqual(2);
+    const primaryLecturer = facultyUsers.rows[0];
+    const subLecturer = facultyUsers.rows[1];
+
+    // Paid course with primary + sub lecturer, plus a free course assigned to primary lecturer
+    const paidCourse = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         instructor_id, camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-PAID-901', 'Paid Live Bootcamp', 'paid-live-bootcamp',
+         'Live paid course with recordings, notes, and 40% final certification test.',
+         '6 Weeks', 'bootcamp', 4999, $1, FALSE, 'approved', TRUE, $2, $2
+       ) RETURNING id`,
+      [primaryLecturer.id, admin!.id]
+    );
+    const freeCourseAssigned = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         instructor_id, camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-FREE-902', 'Free Faculty Assigned Track', 'free-faculty-assigned-track',
+         'Free course that must not appear in Faculty Portal.',
+         '4 Weeks', 'skill_program', 0, $1, FALSE, 'approved', TRUE, $2, $2
+       ) RETURNING id`,
+      [primaryLecturer.id, admin!.id]
+    );
+
+    await query(
+      `INSERT INTO course_sub_lecturers (course_id, lecturer_id) VALUES ($1, $2)`,
+      [paidCourse!.id, subLecturer.id]
+    );
+
+    // Verify Faculty Portal paid-only query sees paidCourse for both primary & sub-lecturer, and NEVER freeCourseAssigned
+    const subVisibleCourses = await query<{ id: string }>(
+      `SELECT c.id FROM courses c
+       WHERE c.fee_amount > 0
+         AND (c.instructor_id = $1 OR EXISTS (SELECT 1 FROM course_sub_lecturers csl WHERE csl.course_id = c.id AND csl.lecturer_id = $1))`,
+      [subLecturer.id]
+    );
+    expect(subVisibleCourses.rows.some((r) => r.id === paidCourse!.id)).toBe(true);
+    expect(subVisibleCourses.rows.some((r) => r.id === freeCourseAssigned!.id)).toBe(false);
+
+    const primaryVisibleCourses = await query<{ id: string }>(
+      `SELECT c.id FROM courses c
+       WHERE c.fee_amount > 0
+         AND (c.instructor_id = $1 OR EXISTS (SELECT 1 FROM course_sub_lecturers csl WHERE csl.course_id = c.id AND csl.lecturer_id = $1))`,
+      [primaryLecturer.id]
+    );
+    expect(primaryVisibleCourses.rows.some((r) => r.id === paidCourse!.id)).toBe(true);
+    expect(primaryVisibleCourses.rows.some((r) => r.id === freeCourseAssigned!.id)).toBe(false);
+
+    // Schedule live class with recorded video & shared notes
+    await query(
+      `INSERT INTO course_live_classes (
+         course_id, lecturer_id, lecturer_name, title, scheduled_at, duration_minutes,
+         meeting_link, recorded_video_url, notes_url, notes_title, status, created_by
+       ) VALUES (
+         $1, $2, $3, 'Live Session 1: Architecture', NOW() - INTERVAL '1 day', 60,
+         'https://meet.grinditup.edu/paid-live-1', '/api/uploads/live-1.mp4', '/api/uploads/notes-1.pdf', 'Session 1 Notes', 'completed', $2
+       )`,
+      [paidCourse!.id, subLecturer.id, subLecturer.full_name]
+    );
+
+    // Schedule Final Test on current date with 40% minimum pass bar
+    const finalExam = await queryOne<{ id: string }>(
+      `INSERT INTO main_examinations (
+         course_id, title, is_final_exam, question_count, duration_minutes, pass_percentage, scheduled_at
+       ) VALUES ($1, 'Paid Bootcamp Final Test', TRUE, 10, 45, 40, NOW() - INTERVAL '1 hour')
+       RETURNING id`,
+      [paidCourse!.id]
+    );
+
+    await query(
+      `INSERT INTO enrollments (user_id, course_id, status) VALUES ($1, $2, 'active')`,
+      [student!.id, paidCourse!.id]
+    );
+
+    const beforeTest = await checkCourseCertificateEligibility(student!.id, paidCourse!.id);
+    expect(beforeTest.eligible).toBe(false);
+    expect(beforeTest.details.isPaidLiveCourse).toBe(true);
+    expect(beforeTest.details.requiredExamPassPercent).toBe(40);
+    expect(beforeTest.reasons.some((r) => r.includes("40%"))).toBe(true);
+
+    // Passing with 40% unlocks completion of the paid course!
+    await query(
+      `INSERT INTO quiz_attempts (user_id, exam_id, course_id, score_percent, correct_count, total_questions, passed)
+       VALUES ($1, $2, $3, 40, 4, 10, TRUE)`,
+      [student!.id, finalExam!.id, paidCourse!.id]
+    );
+
+    const afterPass40 = await checkCourseCertificateEligibility(student!.id, paidCourse!.id);
+    expect(afterPass40.eligible).toBe(true);
+  });
 });

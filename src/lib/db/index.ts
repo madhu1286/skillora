@@ -110,6 +110,33 @@ const SCHEMA_COMPAT_MIGRATIONS = `
   ALTER TABLE questions ADD COLUMN IF NOT EXISTS starter_code TEXT;
   ALTER TABLE questions ADD COLUMN IF NOT EXISTS expected_keywords JSONB NOT NULL DEFAULT '[]'::jsonb;
   ALTER TABLE questions ADD COLUMN IF NOT EXISTS reference_answer TEXT;
+  ALTER TABLE main_examinations ADD COLUMN IF NOT EXISTS scheduled_at TIMESTAMPTZ;
+  CREATE TABLE IF NOT EXISTS course_sub_lecturers (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    lecturer_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    UNIQUE(course_id, lecturer_id)
+  );
+  CREATE TABLE IF NOT EXISTS course_live_classes (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    course_id UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    module_id UUID REFERENCES course_modules(id) ON DELETE SET NULL,
+    lecturer_id UUID REFERENCES users(id) ON DELETE SET NULL,
+    lecturer_name TEXT,
+    title TEXT NOT NULL,
+    description TEXT,
+    scheduled_at TIMESTAMPTZ NOT NULL,
+    duration_minutes INTEGER NOT NULL DEFAULT 60,
+    meeting_link TEXT,
+    recorded_video_url TEXT,
+    notes_url TEXT,
+    notes_title TEXT,
+    status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'live', 'completed', 'cancelled')),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
   DO $$
   BEGIN
     ALTER TABLE workshop_registrations ALTER COLUMN user_id DROP NOT NULL;

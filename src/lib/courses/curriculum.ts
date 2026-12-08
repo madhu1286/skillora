@@ -37,7 +37,7 @@ export const moduleQuizInputSchema = z.object({
   id: z.string().uuid().optional(),
   title: z.string().min(2),
   description: z.string().optional().nullable(),
-  passPercentage: z.number().min(50).max(100).default(75),
+  passPercentage: z.number().min(40).max(100).default(75),
   durationMinutes: z.number().int().min(5).max(180).default(20),
   questions: z.array(quizQuestionInputSchema).default([]),
 });

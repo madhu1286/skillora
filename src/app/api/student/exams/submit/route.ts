@@ -28,12 +28,27 @@ export async function POST(req: NextRequest) {
       pass_percentage: string;
       max_attempts: number;
       camera_required: boolean;
+      is_final_exam: boolean;
+      scheduled_at: string | null;
+      fee_amount: string;
     }>(
-      `SELECT id, title, pass_percentage::text, max_attempts, camera_required
-       FROM main_examinations WHERE id = $1 AND course_id = $2`,
+      `SELECT e.id, e.title, e.pass_percentage::text, e.max_attempts, e.camera_required,
+              e.is_final_exam, e.scheduled_at::text, c.fee_amount::text
+       FROM main_examinations e
+       JOIN courses c ON c.id = e.course_id
+       WHERE e.id = $1 AND e.course_id = $2`,
       [examId, courseId]
     );
     if (!exam) return NextResponse.json({ error: "Examination not found" }, { status: 404 });
+
+    if (exam.scheduled_at && Date.now() < new Date(exam.scheduled_at).getTime()) {
+      return NextResponse.json(
+        {
+          error: `This test is scheduled for ${new Date(exam.scheduled_at).toLocaleDateString()}. It will unlock on the scheduled date.`,
+        },
+        { status: 403 }
+      );
+    }
 
     const prevAttempts = await queryOne<{ cnt: string }>(
       `SELECT COUNT(*)::text AS cnt FROM quiz_attempts WHERE user_id = $1 AND exam_id = $2`,
@@ -162,7 +177,11 @@ export async function POST(req: NextRequest) {
     });
 
     const scorePercent = total > 0 ? Math.round((correctCount / total) * 100) : 0;
-    const passBar = Math.max(75, parseFloat(exam.pass_percentage || "75"));
+    const isPaidCourse = parseFloat(exam.fee_amount || "0") > 0;
+    const configuredPass = parseFloat(
+      exam.pass_percentage || (isPaidCourse && exam.is_final_exam ? "40" : "75")
+    );
+    const passBar = Math.max(40, Number.isFinite(configuredPass) ? configuredPass : 40);
     const passed = scorePercent >= passBar;
 
     const interruptions = Number(interruptionCount || 0);
@@ -234,7 +253,7 @@ export async function POST(req: NextRequest) {
       title: passed ? `Exam Passed (${scorePercent}%)` : `Exam Result: ${scorePercent}%`,
       message: passed
         ? `You passed ${exam.title} with ${scorePercent}% (Required: ${passBar}%).`
-        : `You scored ${scorePercent}% on ${exam.title}. Minimum 75% is required; you can retake.`,
+        : `You scored ${scorePercent}% on ${exam.title}. Minimum ${passBar}% is required; you can retake.`,
       type: passed ? "success" : "warning",
     });
 
@@ -242,7 +261,7 @@ export async function POST(req: NextRequest) {
       to: user.email,
       subject: `Grindit Up Exam Result: ${exam.title} — ${scorePercent}%`,
       templateName: "exam_result",
-      html: `<p>Hi ${user.full_name}, you scored <strong>${scorePercent}%</strong> (${correctCount}/${total}) on <strong>${exam.title}</strong>. Status: <strong>${passed ? "PASSED" : "RETAKE REQUIRED (Min 75%)"}</strong>.</p>`,
+      html: `<p>Hi ${user.full_name}, you scored <strong>${scorePercent}%</strong> (${correctCount}/${total}) on <strong>${exam.title}</strong>. Status: <strong>${passed ? "PASSED" : `RETAKE REQUIRED (Min ${passBar}%)`}</strong>.</p>`,
     });
 
     // Check certificate eligibility automatically

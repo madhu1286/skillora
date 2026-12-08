@@ -82,7 +82,13 @@ export async function GET() {
       query(
         `SELECT c.*, cat.name AS category_name, u.full_name AS instructor_name,
                 (SELECT cm.mentor_id FROM course_mentors cm WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS mentor_id,
-                (SELECT m.display_name FROM course_mentors cm JOIN mentors m ON m.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS mentor_name
+                (SELECT m.display_name FROM course_mentors cm JOIN mentors m ON m.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS mentor_name,
+                COALESCE(
+                  (SELECT json_agg(json_build_object('id', su.id, 'full_name', su.full_name))
+                   FROM course_sub_lecturers csl JOIN users su ON su.id = csl.lecturer_id
+                   WHERE csl.course_id = c.id),
+                  '[]'::json
+                ) AS sub_lecturers
          FROM courses c
          LEFT JOIN course_categories cat ON cat.id = c.category_id
          LEFT JOIN users u ON u.id = c.instructor_id

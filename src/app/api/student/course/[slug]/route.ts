@@ -17,11 +17,18 @@ export async function GET(
       slug: string;
       description: string;
       duration: string;
+      fee_amount: string;
+      instructor_name: string | null;
+      whatsapp_group_link: string | null;
       camera_verification_required: boolean;
       requires_admin_cert_approval: boolean;
     }>(
-      `SELECT id, title, slug, description, duration, camera_verification_required, requires_admin_cert_approval
-       FROM courses WHERE slug = $1`,
+      `SELECT c.id, c.title, c.slug, c.description, c.duration, c.fee_amount::text,
+              u.full_name AS instructor_name, c.whatsapp_group_link,
+              c.camera_verification_required, c.requires_admin_cert_approval
+       FROM courses c
+       LEFT JOIN users u ON u.id = c.instructor_id
+       WHERE c.slug = $1`,
       [slug]
     );
     if (!course) {
@@ -64,6 +71,8 @@ export async function GET(
       repliesRes,
       certRow,
       eligibility,
+      subLecturersRes,
+      liveClassesRes,
     ] = await Promise.all([
       query(`SELECT * FROM course_modules WHERE course_id = $1 ORDER BY module_order ASC`, [
         course.id,
@@ -143,6 +152,23 @@ export async function GET(
         [user.id, course.id]
       ),
       checkCourseCertificateEligibility(user.id, course.id),
+      query(
+        `SELECT u.id, u.full_name, u.email
+         FROM course_sub_lecturers csl
+         JOIN users u ON u.id = csl.lecturer_id
+         WHERE csl.course_id = $1
+         ORDER BY csl.created_at ASC`,
+        [course.id]
+      ),
+      query(
+        `SELECT id, module_id, lecturer_name, title, description,
+                scheduled_at::text, duration_minutes, meeting_link,
+                recorded_video_url, notes_url, notes_title, status
+         FROM course_live_classes
+         WHERE course_id = $1
+         ORDER BY scheduled_at ASC`,
+        [course.id]
+      ),
     ]);
 
     return NextResponse.json({
@@ -161,6 +187,8 @@ export async function GET(
       forumReplies: repliesRes.rows,
       certificate: certRow,
       eligibility,
+      subLecturers: subLecturersRes.rows,
+      liveClasses: liveClassesRes.rows,
     });
   } catch (err) {
     if (err instanceof AuthError) {

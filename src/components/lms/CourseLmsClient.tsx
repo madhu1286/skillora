@@ -40,9 +40,26 @@ interface LmsPayload {
     slug: string;
     description: string;
     duration: string;
+    fee_amount?: string;
+    instructor_name?: string | null;
     whatsapp_group_link?: string | null;
     camera_verification_required: boolean;
   };
+  subLecturers?: Array<{ id: string; full_name: string; email: string }>;
+  liveClasses?: Array<{
+    id: string;
+    module_id: string | null;
+    lecturer_name: string | null;
+    title: string;
+    description: string | null;
+    scheduled_at: string;
+    duration_minutes: number;
+    meeting_link: string | null;
+    recorded_video_url: string | null;
+    notes_url: string | null;
+    notes_title: string | null;
+    status: string;
+  }>;
   enrollment: { status: string; progress_percent: string } | null;
   modules: Array<{
     id: string;
@@ -94,6 +111,7 @@ interface LmsPayload {
     pass_percentage: string;
     max_attempts: number;
     camera_required: boolean;
+    scheduled_at?: string | null;
     questions: Array<{
       id: string;
       difficulty: string;
@@ -156,6 +174,9 @@ interface LmsPayload {
     reasons: string[];
     details: {
       isFreeCourse?: boolean;
+      isPaidLiveCourse?: boolean;
+      requiredExamPassPercent?: number;
+      scheduledTestDate?: string | null;
       modulesCompleted?: number;
       totalModules?: number;
       requiredModules?: number;
@@ -185,7 +206,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const [expandedWeek, setExpandedWeek] = useState<number>(1);
   const [activeSubmoduleIdx, setActiveSubmoduleIdx] = useState(0);
   const [subTab, setSubTab] = useState<
-    "learn" | "practice" | "exam" | "assignments" | "forum" | "certificate"
+    "learn" | "live" | "practice" | "exam" | "assignments" | "forum" | "certificate"
   >("learn");
 
   // Practice Quiz state
@@ -432,7 +453,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
     setExamOutcome(json);
     toast({
       type: json.passed ? "success" : "error",
-      title: json.passed ? `Passed (${json.scorePercent}%)` : `Score: ${json.scorePercent}% (Need 75%)`,
+      title: json.passed
+        ? `Passed (${json.scorePercent}%)`
+        : `Score: ${json.scorePercent}% (Need ${json.passBar ?? 40}%)`,
       description: json.issuedCertificate
         ? `Certificate ${json.issuedCertificate.certificate_code} issued!`
         : undefined,
@@ -622,8 +645,12 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           </Link>
           <div className="truncate">
             <h1 className="font-bold text-sm sm:text-base truncate">{data.course.title}</h1>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-slate-500 truncate">
               Progress: {Math.round(Number(data.enrollment?.progress_percent || 0))}%
+              {data.course.instructor_name ? ` • Lecturer: ${data.course.instructor_name}` : ""}
+              {(data.subLecturers || []).length > 0
+                ? ` • Sub-Lecturers: ${data.subLecturers!.map((s) => s.full_name).join(", ")}`
+                : ""}
             </p>
           </div>
         </div>
@@ -642,7 +669,11 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               </Button>
             </a>
           )}
-          <Badge variant="cyan">75% Exam Mastery Bar</Badge>
+          <Badge variant="cyan">
+            {data.eligibility.details.isFreeCourse
+              ? "Free Course • 80% Modules"
+              : `${data.eligibility.details.requiredExamPassPercent ?? 40}% Final Test Pass`}
+          </Badge>
           <Button
             variant="outline"
             size="sm"
@@ -985,8 +1016,15 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           <div className="flex flex-wrap gap-2">
             {[
               { id: "learn", label: "Lectures & Materials", icon: <PlayCircle className="h-4 w-4" /> },
+              ...((data.liveClasses || []).length > 0 || Number(data.course.fee_amount || 0) > 0
+                ? [{ id: "live", label: `Live Classes & Recordings (${(data.liveClasses || []).length})`, icon: <Video className="h-4 w-4" /> }]
+                : []),
               { id: "practice", label: "Practice Quiz (3 Qs)", icon: <HelpCircle className="h-4 w-4" /> },
-              { id: "exam", label: "Main Module Exam (75%)", icon: <Timer className="h-4 w-4" /> },
+              {
+                id: "exam",
+                label: `Course Test (${data.eligibility.details.requiredExamPassPercent ?? 75}%)`,
+                icon: <Timer className="h-4 w-4" />,
+              },
               { id: "assignments", label: "Assignments", icon: <FileText className="h-4 w-4" /> },
               { id: "forum", label: "Forum & Review", icon: <MessageSquare className="h-4 w-4" /> },
               { id: "certificate", label: "Certificate", icon: <Award className="h-4 w-4" /> },
@@ -1253,6 +1291,120 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             </div>
           )}
 
+          {/* 1B. PAID COURSE LIVE CLASSES, RECORDINGS & SHARED NOTES */}
+          {subTab === "live" && (
+            <div className="space-y-5">
+              <Card className="p-5 space-y-2">
+                <h2 className="text-xl font-extrabold flex items-center gap-2">
+                  <Video className="h-5 w-5 text-[#2F71E3]" />
+                  Live Sessions Schedule, Recorded Videos &amp; Shared Notes
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Lecturer: <strong>{data.course.instructor_name || "Assigned Faculty"}</strong>
+                  {(data.subLecturers || []).length > 0 && (
+                    <> • Sub-Lecturers: <strong>{data.subLecturers!.map((s) => s.full_name).join(", ")}</strong></>
+                  )}
+                </p>
+              </Card>
+
+              {(data.liveClasses || []).length === 0 ? (
+                <Card className="p-6 text-sm text-slate-500">
+                  No live classes have been scheduled yet. Your faculty will post live sessions, recordings, and notes here.
+                </Card>
+              ) : (
+                (data.liveClasses || []).map((lc) => (
+                  <Card key={lc.id} className="p-5 space-y-4">
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Badge
+                            variant={
+                              lc.status === "completed"
+                                ? "success"
+                                : lc.status === "live"
+                                ? "purple"
+                                : "cyan"
+                            }
+                          >
+                            {lc.status.toUpperCase()}
+                          </Badge>
+                          <span className="text-xs text-slate-500 flex items-center gap-1">
+                            <Clock className="h-3.5 w-3.5" />
+                            {new Date(lc.scheduled_at).toLocaleString()} ({lc.duration_minutes} mins)
+                          </span>
+                        </div>
+                        <h3 className="font-bold text-base mt-1">{lc.title}</h3>
+                        <p className="text-xs text-slate-500">
+                          Lecturer: <strong>{lc.lecturer_name || data.course.instructor_name || "Faculty"}</strong>
+                        </p>
+                        {lc.description && (
+                          <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{lc.description}</p>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {lc.meeting_link && lc.status !== "completed" && (
+                          <a href={lc.meeting_link} target="_blank" rel="noreferrer">
+                            <Button size="sm">Join Live Class</Button>
+                          </a>
+                        )}
+                        {lc.notes_url && (
+                          <a href={lc.notes_url} target="_blank" rel="noreferrer">
+                            <Button size="sm" variant="outline">
+                              <Download className="h-3.5 w-3.5" /> {lc.notes_title || "Download Class Notes"}
+                            </Button>
+                          </a>
+                        )}
+                      </div>
+                    </div>
+
+                    {lc.recorded_video_url && (
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold text-emerald-600">Recorded Live Session Video</p>
+                        {isDirectVideoUrl(lc.recorded_video_url) ? (
+                          <video
+                            controls
+                            preload="metadata"
+                            src={lc.recorded_video_url}
+                            className="w-full rounded-xl bg-black max-h-96"
+                          />
+                        ) : (
+                          <a
+                            href={lc.recorded_video_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F71E3] hover:underline"
+                          >
+                            <PlayCircle className="h-4 w-4" /> Watch Recorded Session Video
+                          </a>
+                        )}
+                      </div>
+                    )}
+                  </Card>
+                ))
+              )}
+
+              {data.materials.length > 0 && (
+                <Card className="p-5 space-y-3">
+                  <h3 className="font-bold text-base">Shared Course Notes &amp; Study Files</h3>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    {data.materials.map((mat) => (
+                      <a
+                        key={mat.id}
+                        href={mat.file_url}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="flex items-center justify-between rounded-xl border border-slate-200 dark:border-slate-800 p-3 text-xs hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      >
+                        <span className="font-semibold">{mat.title}</span>
+                        <Download className="h-4 w-4 text-cyan-500" />
+                      </a>
+                    ))}
+                  </div>
+                </Card>
+              )}
+            </div>
+          )}
+
           {/* 2. PRACTICE QUIZ (3 Qs: Easy, Medium, Hard) */}
           {subTab === "practice" && (
             <Card className="p-6 space-y-5">
@@ -1478,14 +1630,17 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                                 }
                               >
                                 {ex.is_final_exam
-                                  ? `Final Course Assessment (${validQs.length} Concepts • 75% for Certificate)`
+                                  ? `Final Course Assessment (${validQs.length} Concepts • ${Math.round(Number(ex.pass_percentage || 40))}% to Pass)`
                                   : `Week ${exWeekNum ?? Math.ceil((exMod?.module_order ?? 2) / 2)} Topic Quiz`}
                               </Badge>
                               <h3 className="text-xl font-bold mt-1">{ex.title}</h3>
                               <p className="text-xs text-slate-500 mt-1">
                                 {validQs.length} questions • {ex.duration_minutes} min timer •{" "}
-                                <strong>{ex.pass_percentage || "75"}% marks required to pass</strong> • Attempts:{" "}
+                                <strong>{Math.round(Number(ex.pass_percentage || 40))}% marks required to pass</strong> • Attempts:{" "}
                                 {myAttempts.length}/{ex.max_attempts}
+                                {ex.scheduled_at
+                                  ? ` • Test Date: ${new Date(ex.scheduled_at).toLocaleDateString()}`
+                                  : ""}
                               </p>
                             </div>
                             {passed && <Badge variant="success">PASSED</Badge>}
@@ -1615,25 +1770,45 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                             </div>
                           )}
 
-                          <div className="rounded-xl border border-blue-200 dark:border-blue-800/70 bg-gradient-to-br from-blue-50/60 to-cyan-50/40 dark:from-blue-950/30 dark:to-cyan-950/20 p-5 text-center space-y-2.5">
-                            <p className="text-base font-extrabold">Ready to Start the Assessment?</p>
-                            <p className="text-xs text-slate-600 dark:text-slate-300">
-                              Once you start, you have <strong>{ex.duration_minutes} minutes</strong> to complete {validQs.length} questions ({ex.pass_percentage || "75"}% passing score).
-                            </p>
-                            <Button
-                              disabled={!prereqSubmodulesDone || validQs.length === 0}
-                              onClick={() => beginExam(ex)}
-                              className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
-                            >
-                              {myAttempts.length > 0
-                                ? ex.is_final_exam
-                                  ? "Retake Final Assessment"
-                                  : "Start Retake Quiz"
-                                : ex.is_final_exam
-                                  ? "Start Final Assessment"
-                                  : "Start Quiz"}
-                            </Button>
-                          </div>
+                          {(() => {
+                            const scheduledLocked =
+                              Boolean(ex.scheduled_at) &&
+                              Date.now() < new Date(ex.scheduled_at!).getTime();
+                            const canStartExam =
+                              (!data.eligibility.details.isPaidLiveCourse
+                                ? prereqSubmodulesDone
+                                : true) &&
+                              !scheduledLocked &&
+                              validQs.length > 0;
+                            return (
+                              <div className="rounded-xl border border-blue-200 dark:border-blue-800/70 bg-gradient-to-br from-blue-50/60 to-cyan-50/40 dark:from-blue-950/30 dark:to-cyan-950/20 p-5 text-center space-y-2.5">
+                                <p className="text-base font-extrabold">Ready to Start the Assessment?</p>
+                                <p className="text-xs text-slate-600 dark:text-slate-300">
+                                  Once you start, you have <strong>{ex.duration_minutes} minutes</strong> to complete {validQs.length} questions ({Math.round(Number(ex.pass_percentage || 40))}% passing score).
+                                  {scheduledLocked && ex.scheduled_at && (
+                                    <span className="block mt-1 font-bold text-amber-600">
+                                      Unlocks on scheduled test date: {new Date(ex.scheduled_at).toLocaleDateString()}
+                                    </span>
+                                  )}
+                                </p>
+                                <Button
+                                  disabled={!canStartExam}
+                                  onClick={() => beginExam(ex)}
+                                  className="bg-blue-600 hover:bg-blue-700 text-white border-blue-600"
+                                >
+                                  {scheduledLocked
+                                    ? `Scheduled for ${new Date(ex.scheduled_at!).toLocaleDateString()}`
+                                    : myAttempts.length > 0
+                                      ? ex.is_final_exam
+                                        ? "Retake Final Assessment"
+                                        : "Start Retake Quiz"
+                                      : ex.is_final_exam
+                                        ? "Start Final Assessment"
+                                        : "Start Quiz"}
+                                </Button>
+                              </div>
+                            );
+                          })()}
 
                           {myAttempts.length > 0 && (
                             <div className="pt-2 space-y-1 text-xs">

@@ -280,6 +280,9 @@ export interface EligibilityResult {
   reasons: string[];
   details: {
     isFreeCourse?: boolean;
+    isPaidLiveCourse?: boolean;
+    requiredExamPassPercent?: number;
+    scheduledTestDate?: string | null;
     modulesCompleted?: number;
     totalModules?: number;
     requiredModules?: number;
@@ -321,7 +324,7 @@ export async function checkCourseCertificateEligibility(
   );
   const isFreeCourse = parseFloat(courseRow?.fee_amount || "0") <= 0;
 
-  const [lessonStats, examStats, assignStats, tracking] = await Promise.all([
+  const [lessonStats, examStats, assignStats, liveClassRes, finalExamInfo, tracking] = await Promise.all([
     queryOne<{ total: string; done: string }>(
       `SELECT
          COUNT(l.id)::text AS total,
@@ -332,10 +335,11 @@ export async function checkCourseCertificateEligibility(
        WHERE m.course_id = $2`,
       [userId, courseId]
     ),
-    queryOne<{ total: string; passed: string }>(
+    queryOne<{ total: string; passed: string; min_pct: string | null }>(
       `SELECT
          COUNT(e.id)::text AS total,
-         COUNT(DISTINCT CASE WHEN qa.passed = TRUE THEN e.id END)::text AS passed
+         COUNT(DISTINCT CASE WHEN qa.passed = TRUE THEN e.id END)::text AS passed,
+         MIN(e.pass_percentage)::text AS min_pct
        FROM main_examinations e
        LEFT JOIN quiz_attempts qa ON qa.exam_id = e.id AND qa.user_id = $1 AND qa.passed = TRUE
        WHERE e.course_id = $2`,
@@ -361,6 +365,27 @@ export async function checkCourseCertificateEligibility(
        WHERE a.course_id = $2`,
       [userId, courseId]
     ),
+    queryOne<{ cnt: number }>(
+      `SELECT COUNT(*)::int AS cnt FROM course_live_classes WHERE course_id = $1`,
+      [courseId]
+    ),
+    queryOne<{
+      id: string;
+      title: string;
+      pass_percentage: string;
+      scheduled_at: string | null;
+      passed: boolean;
+    }>(
+      `SELECT e.id, e.title, e.pass_percentage::text, e.scheduled_at::text,
+              EXISTS(
+                SELECT 1 FROM quiz_attempts qa
+                WHERE qa.exam_id = e.id AND qa.user_id = $1 AND qa.passed = TRUE
+              ) AS passed
+       FROM main_examinations e
+       WHERE e.course_id = $2 AND e.is_final_exam = TRUE
+       ORDER BY e.created_at DESC LIMIT 1`,
+      [userId, courseId]
+    ),
     computeCourseProgressTracking({
       enrollments: [{ studentId: userId, courseId }],
     }),
@@ -370,6 +395,7 @@ export async function checkCourseCertificateEligibility(
   const lessonsCompleted = parseInt(lessonStats?.done || "0", 10);
   const totalExams = parseInt(examStats?.total || "0", 10);
   const examsPassed = parseInt(examStats?.passed || "0", 10);
+  const minExamPct = examStats?.min_pct ? Math.round(parseFloat(examStats.min_pct)) : 75;
   const totalAssignments = parseInt(assignStats?.total || "0", 10);
   const assignmentsApproved = parseInt(assignStats?.approved || "0", 10);
   const totalModuleAssignments = parseInt(assignStats?.total_module || "0", 10);
@@ -386,6 +412,17 @@ export async function checkCourseCertificateEligibility(
       ? Math.ceil(totalModules * 0.8)
       : 0
     : totalModules;
+
+  const isPaidLiveCourse =
+    !isFreeCourse &&
+    ((liveClassRes?.cnt ?? 0) > 0 ||
+      (finalExamInfo ? Math.round(parseFloat(finalExamInfo.pass_percentage || "40")) <= 40 : false));
+
+  const requiredExamPassPercent = finalExamInfo
+    ? Math.round(parseFloat(finalExamInfo.pass_percentage || (isPaidLiveCourse ? "40" : "75")))
+    : isPaidLiveCourse
+      ? 40
+      : minExamPct;
 
   let cameraVerified = true;
 
@@ -405,6 +442,26 @@ export async function checkCourseCertificateEligibility(
         );
       }
     }
+  } else if (isPaidLiveCourse) {
+    // Paid live-session courses complete when the scheduled final test is passed (>= 40% minimum)
+    if (finalExamInfo) {
+      if (!finalExamInfo.passed) {
+        const schedText = finalExamInfo.scheduled_at
+          ? ` (Scheduled: ${new Date(finalExamInfo.scheduled_at).toLocaleDateString()})`
+          : "";
+        reasons.push(
+          `Pass the Final Test "${finalExamInfo.title}" with at least ${requiredExamPassPercent}% marks to complete this paid course${schedText}.`
+        );
+      }
+    } else if (totalExams > 0 && examsPassed < totalExams) {
+      reasons.push(
+        `Pass the course test (>= ${requiredExamPassPercent}% marks required: ${examsPassed}/${totalExams} passed).`
+      );
+    } else if (totalLessons > 0 && lessonsCompleted < totalLessons) {
+      reasons.push(`Complete the live/recorded sessions (${lessonsCompleted}/${totalLessons} done).`);
+    } else if (totalExams === 0 && totalLessons === 0) {
+      reasons.push("Final course test has not been scheduled yet by faculty.");
+    }
   } else {
     if (totalLessons > 0 && lessonsCompleted < totalLessons) {
       reasons.push(`Complete all lessons (${lessonsCompleted}/${totalLessons} done).`);
@@ -412,7 +469,7 @@ export async function checkCourseCertificateEligibility(
 
     if (totalExams > 0 && examsPassed < totalExams) {
       reasons.push(
-        `Pass all module quizzes and final assignment quiz (>= 75% marks required: ${examsPassed}/${totalExams} passed).`
+        `Pass all module quizzes and final assignment quiz (>= ${requiredExamPassPercent}% marks required: ${examsPassed}/${totalExams} passed).`
       );
     }
 
@@ -449,6 +506,9 @@ export async function checkCourseCertificateEligibility(
     reasons,
     details: {
       isFreeCourse,
+      isPaidLiveCourse,
+      requiredExamPassPercent,
+      scheduledTestDate: finalExamInfo?.scheduled_at ?? null,
       modulesCompleted,
       totalModules,
       requiredModules,
