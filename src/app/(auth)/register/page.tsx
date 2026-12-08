@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { Input, Select } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
+import { StudentSocialAuthButtons } from "@/components/auth/StudentSocialAuthButtons";
 import {
   ALL_CITY_STATE_PAIRS,
   INDIA_STATES,
@@ -491,10 +492,13 @@ function RegisterContent() {
                       </span>
                     </div>
                   ) : (
-                    <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
-                      <CheckCircle2 className="h-4 w-4 shrink-0" />
-                      <span>Student accounts activate immediately upon creation.</span>
-                    </div>
+                    <>
+                      <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 p-3 text-xs text-emerald-800 dark:text-emerald-200 flex items-center gap-2">
+                        <CheckCircle2 className="h-4 w-4 shrink-0" />
+                        <span>Student accounts activate immediately upon creation.</span>
+                      </div>
+                      <StudentSocialAuthButtons mode="signup" />
+                    </>
                   )}
                 </>
               )}

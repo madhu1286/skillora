@@ -22,6 +22,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { useToast } from "@/components/ui/toast";
+import { StudentSocialAuthButtons } from "@/components/auth/StudentSocialAuthButtons";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/types";
 
@@ -272,6 +273,10 @@ function LoginContent() {
               {submitting ? "Signing in..." : `Sign In to ${activePortal.label}`}
             </Button>
           </form>
+
+          {portalTab === "student" && (
+            <StudentSocialAuthButtons mode="login" nextUrl={nextParam} />
+          )}
 
           {portalTab !== "admin" && (
             <div className="pt-4 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row items-center justify-between gap-3">

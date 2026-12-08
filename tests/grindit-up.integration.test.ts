@@ -27,6 +27,7 @@ import {
   issueSignupOtp,
   verifySignupOtpCode,
 } from "@/lib/auth/signup-otp";
+import { findOrCreateOAuthStudent, OAuthStudentError } from "@/lib/auth/student-oauth";
 
 describe("Grindit Up Core Platform Integration Tests", () => {
   beforeAll(async () => {
@@ -844,5 +845,46 @@ describe("Grindit Up Core Platform Integration Tests", () => {
       (await verifySignupOtpCode({ email: wsEmail, otp: wsOtp.devOtpPreview!, scope: "workshop" })).ok
     ).toBe(true);
     expect(await consumeVerifiedSignupOtp(wsEmail, "workshop")).toBe(true);
+  });
+
+  it("allows Google, GitHub, and Microsoft OAuth signup/login strictly for Student accounts", async () => {
+    const oauthEmail = "oauth.student@gmail.com";
+
+    // First OAuth call creates an active Student account + profile + portfolio
+    const first = await findOrCreateOAuthStudent({
+      email: oauthEmail,
+      fullName: "OAuth Student",
+      provider: "google",
+    });
+    expect(first.isNewUser).toBe(true);
+    expect(first.user.role).toBe("student");
+    expect(first.user.status).toBe("active");
+
+    const profile = await queryOne<{ user_id: string }>(
+      `SELECT user_id FROM student_profiles WHERE user_id = $1`,
+      [first.user.id]
+    );
+    expect(profile?.user_id).toBe(first.user.id);
+
+    // Subsequent OAuth login (e.g. GitHub / Microsoft with same email) logs into existing Student
+    const second = await findOrCreateOAuthStudent({
+      email: oauthEmail,
+      provider: "github",
+    });
+    expect(second.isNewUser).toBe(false);
+    expect(second.user.id).toBe(first.user.id);
+
+    // Faculty, Mentor, and Admin accounts MUST be rejected from Student OAuth
+    const faculty = await queryOne<{ email: string }>(
+      `SELECT email FROM users WHERE role = 'faculty' LIMIT 1`
+    );
+    expect(faculty?.email).toBeTruthy();
+
+    await expect(
+      findOrCreateOAuthStudent({
+        email: faculty!.email,
+        provider: "microsoft",
+      })
+    ).rejects.toThrow(OAuthStudentError);
   });
 });
