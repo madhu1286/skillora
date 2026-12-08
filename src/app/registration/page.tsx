@@ -824,21 +824,26 @@ function RegistrationWizard() {
         <Card className="p-6 space-y-5">
           <div>
             <h2 className="text-xl font-bold">
-              {courseHasFixedMentor
-                ? "Step 3: Assigned Course Mentor / Faculty"
-                : "Step 3: Select Your Mentor / College Faculty"}
+              {Number(selectedCourse?.fee_amount || 0) > 0
+                ? "Step 3: Live Course Mentorship / Review"
+                : courseHasFixedMentor
+                  ? "Step 3: Assigned Course Mentor"
+                  : "Step 3: Select Your Mentor (Free Course)"}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              {courseHasFixedMentor
-                ? "This course has one dedicated mentor assigned to track all enrolled learners in this batch."
-                : "Choose your available mentor or college faculty. Only mentors not currently committed to another ongoing course are shown."}
+              {Number(selectedCourse?.fee_amount || 0) > 0
+                ? "Paid courses are led by dedicated faculty lecturers & sub-lecturers in live classes. Proceed to confirm your enrollment."
+                : courseHasFixedMentor
+                  ? "This free course has one dedicated mentor assigned to track enrolled learners in this batch."
+                  : "Choose a registered mentor who will track your weekly modules, progress, and assignments in the Mentor Portal."}
             </p>
           </div>
-          {mentors.length === 0 ? (
+          {Number(selectedCourse?.fee_amount || 0) <= 0 && mentors.length === 0 ? (
             <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 text-xs text-amber-800 dark:text-amber-200">
-              All mentors are currently dedicated to active course batches until enrolled learners finish. You can proceed and select a mentor once available in the Student Portal, or Admin can assign one.
+              All registered mentors are currently dedicated to active free course batches until enrolled learners finish. You can proceed and select a mentor once available in the Student Portal, or Admin can assign one.
             </div>
           ) : null}
+          {Number(selectedCourse?.fee_amount || 0) <= 0 && (
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {mentors.map((m) => {
               const chosen = form.preferredMentorId === m.id;
@@ -878,6 +883,7 @@ function RegistrationWizard() {
               );
             })}
           </div>
+          )}
           <div className="flex justify-between">
             <Button variant="outline" onClick={() => setStep(2)}>
               <ArrowLeft className="h-4 w-4" /> Back

@@ -32,6 +32,10 @@ import { Input, Textarea } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { isDirectVideoUrl } from "@/components/ui/video-uploader";
 import { useToast } from "@/components/ui/toast";
+import {
+  getModuleWeekWindowStatus,
+  resolveModuleWeekNumber,
+} from "@/lib/courses/week-schedule";
 
 interface LmsPayload {
   course: {
@@ -60,7 +64,7 @@ interface LmsPayload {
     notes_title: string | null;
     status: string;
   }>;
-  enrollment: { status: string; progress_percent: string } | null;
+  enrollment: { status: string; progress_percent: string; enrolled_at?: string | null } | null;
   modules: Array<{
     id: string;
     module_order: number;
@@ -520,7 +524,19 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
     const percent = totalUnits > 0 ? Math.round((doneUnits / totalUnits) * 100) : 0;
     const isComplete = totalUnits > 0 && doneUnits >= totalUnits;
-    return { weekNum, modulesInWeek, totalUnits, doneUnits, percent, isComplete };
+    const weekWindow = getModuleWeekWindowStatus({
+      enrolledAt: data.enrollment?.enrolled_at,
+      weekNumber: weekNum,
+    });
+    return { weekNum, modulesInWeek, totalUnits, doneUnits, percent, isComplete, weekWindow };
+  });
+
+  const activeWeekNum = activeMod
+    ? getModuleWeekNumber(activeMod, Math.max(0, activeModuleIdx))
+    : 1;
+  const activeWeekWindow = getModuleWeekWindowStatus({
+    enrolledAt: data.enrollment?.enrolled_at,
+    weekNumber: activeWeekNum,
   });
 
   const nonFinalExams = data.examinations.filter((e) => !e.is_final_exam);
@@ -546,6 +562,17 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const finalAssignments = data.assignments.filter((a) => a.module_id === null);
 
   const completeSubmoduleAndAdvance = async (lessonId: string) => {
+    if (activeWeekWindow.isLocked) {
+      toast({
+        type: "error",
+        title: activeWeekWindow.status === "upcoming" ? "Week Not Yet Open" : "Week Locked (14-Day Window Ended)",
+        description:
+          activeWeekWindow.status === "upcoming"
+            ? `Week ${activeWeekWindow.weekNumber} opens on ${new Date(activeWeekWindow.opensAt).toLocaleDateString()}.`
+            : `Week ${activeWeekWindow.weekNumber} locked after 14 days on ${new Date(activeWeekWindow.closesAt).toLocaleDateString()}.`,
+      });
+      return;
+    }
     if (!completedLessonIds.has(lessonId)) {
       const res = await fetch("/api/student/lessons/complete", {
         method: "POST",
@@ -557,6 +584,14 @@ export function CourseLmsClient({ slug }: { slug: string }) {
         }),
       });
       const resJson = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        toast({
+          type: "error",
+          title: "Locked",
+          description: resJson.error || "Unable to complete lesson",
+        });
+        return;
+      }
       if (resJson?.issuedCertificate) {
         toast({
           type: "success",
@@ -708,7 +743,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                 />
               </div>
               <p className="text-[11px] text-slate-500">
-                2 modules per week • Module 2 is topic quiz
+                Opens sequentially week by week • Locks 14 days after opening
               </p>
             </div>
 
@@ -716,12 +751,15 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {weekGroups.map((week) => {
                 const isWeekExpanded = expandedWeek === week.weekNum;
                 const weekContainsActive = week.modulesInWeek.some(({ idx }) => idx === activeModuleIdx);
+                const ww = week.weekWindow;
 
                 return (
                   <div
                     key={week.weekNum}
                     className={`rounded-xl border transition-colors ${
-                      weekContainsActive
+                      ww.isLocked
+                        ? "border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/40 opacity-85"
+                        : weekContainsActive
                         ? "border-blue-300 dark:border-blue-800 bg-blue-50/40 dark:bg-blue-950/20"
                         : "border-slate-200 dark:border-slate-800"
                     }`}
@@ -729,6 +767,14 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     <button
                       type="button"
                       onClick={() => {
+                        if (ww.status === "upcoming") {
+                          toast({
+                            type: "info",
+                            title: `Week ${week.weekNum} Locked`,
+                            description: `Opens on ${new Date(ww.opensAt).toLocaleDateString()} (in ${ww.daysUntilOpen} days).`,
+                          });
+                          return;
+                        }
                         setExpandedWeek((prev) =>
                           prev === week.weekNum ? -1 : week.weekNum
                         );
@@ -755,25 +801,33 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                       <div className="flex items-center gap-2 min-w-0">
                         <span
                           className={`h-7 min-w-9 px-1.5 rounded-full text-[10px] font-extrabold flex items-center justify-center shrink-0 border ${
-                            week.isComplete
-                              ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                              : week.percent > 0
-                                ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
-                                : "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
+                            ww.isLocked
+                              ? "border-amber-400/50 bg-amber-500/10 text-amber-700 dark:text-amber-300"
+                              : week.isComplete
+                                ? "border-emerald-500/40 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
+                                : week.percent > 0
+                                  ? "border-cyan-500/40 bg-cyan-500/10 text-cyan-700 dark:text-cyan-300"
+                                  : "border-slate-300 dark:border-slate-700 bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          {week.percent}%
+                          {ww.isLocked ? <Lock className="h-3.5 w-3.5" /> : `${week.percent}%`}
                         </span>
                         <div className="min-w-0">
                           <p className="text-xs font-extrabold truncate">
                             Week {week.weekNum}
                           </p>
                           <p className="text-[10px] text-slate-500 truncate">
-                            {week.modulesInWeek.length} {week.modulesInWeek.length === 1 ? "module" : "modules"}
+                            {ww.status === "upcoming"
+                              ? `Opens in ${ww.daysUntilOpen}d (${new Date(ww.opensAt).toLocaleDateString()})`
+                              : ww.status === "expired"
+                                ? "Locked (14d expired)"
+                                : `${week.modulesInWeek.length} ${week.modulesInWeek.length === 1 ? "module" : "modules"} • ${ww.daysRemaining}d left`}
                           </p>
                         </div>
                       </div>
-                      {isWeekExpanded ? (
+                      {ww.status === "upcoming" ? (
+                        <Lock className="h-3.5 w-3.5 text-slate-400 shrink-0" />
+                      ) : isWeekExpanded ? (
                         <ChevronDown className="h-4 w-4 text-slate-400 shrink-0" />
                       ) : (
                         <ChevronRight className="h-4 w-4 text-slate-400 shrink-0" />
@@ -1234,6 +1288,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
                     <Button
                       size="md"
+                      disabled={activeWeekWindow.isLocked}
                       onClick={() => completeSubmoduleAndAdvance(activeLesson.id)}
                     >
                       {safeSubIdx + 1 < modLessons.length ? (
@@ -1616,9 +1671,28 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                       ? allWeeksDone
                       : weekLessonsDone && (!ex.module_id || isModuleSubmodulesComplete(ex.module_id));
 
+                    const exModWeekWin =
+                      !ex.is_final_exam && exMod
+                        ? getModuleWeekWindowStatus({
+                            enrolledAt: data.enrollment?.enrolled_at,
+                            weekNumber: getModuleWeekNumber(exMod, exModIdx),
+                          })
+                        : null;
+                    const weekWindowLocked = Boolean(exModWeekWin?.isLocked);
+
                     return (
                       <div key={ex.id} className="space-y-4">
                         <Card className="p-6 space-y-4">
+                          {weekWindowLocked && exModWeekWin && (
+                            <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
+                              <Lock className="h-4 w-4 shrink-0" />
+                              <span>
+                                {exModWeekWin.status === "upcoming"
+                                  ? `Week ${exModWeekWin.weekNumber} opens on ${new Date(exModWeekWin.opensAt).toLocaleDateString()}.`
+                                  : `Week ${exModWeekWin.weekNumber} locked 14 days after opening (${new Date(exModWeekWin.closesAt).toLocaleDateString()}).`}
+                              </span>
+                            </div>
+                          )}
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div>
                               <Badge
@@ -1778,6 +1852,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                               (!data.eligibility.details.isPaidLiveCourse
                                 ? prereqSubmodulesDone
                                 : true) &&
+                              !weekWindowLocked &&
                               !scheduledLocked &&
                               validQs.length > 0;
                             return (
@@ -1940,6 +2015,14 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                 .map((a) => {
                 const sub = data.submissions.find((s) => s.assignment_id === a.id);
                 const isFinal = a.module_id === null;
+                const aMod = a.module_id ? data.modules.find((m) => m.id === a.module_id) : null;
+                const aWeekWin = aMod
+                  ? getModuleWeekWindowStatus({
+                      enrolledAt: data.enrollment?.enrolled_at,
+                      weekNumber: resolveModuleWeekNumber(aMod.week_number, aMod.module_order),
+                    })
+                  : null;
+                const assignmentLocked = Boolean(aWeekWin?.isLocked);
                 return (
                   <Card
                     key={a.id}
@@ -1954,7 +2037,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                         <Badge variant={isFinal ? "cyan" : "default"} className="mb-1">
                           {isFinal
                             ? "FINAL COURSE ASSIGNMENT"
-                            : `${activeMod?.title || "MODULE"} WRITTEN ASSIGNMENT`}
+                            : `${aMod?.title || activeMod?.title || "MODULE"} WRITTEN ASSIGNMENT`}
                         </Badge>
                         <h3 className="font-bold text-lg">{a.title}</h3>
                       </div>
@@ -1964,13 +2047,27 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                             ? "success"
                             : sub?.status === "rejected" || sub?.status === "resubmission_required"
                             ? "danger"
+                            : assignmentLocked
+                            ? "danger"
                             : "warning"
                         }
                       >
-                        {(sub?.status || "pending").replace("_", " ").toUpperCase()}
+                        {assignmentLocked && !sub
+                          ? "LOCKED"
+                          : (sub?.status || "pending").replace("_", " ").toUpperCase()}
                       </Badge>
                     </div>
                     <p className="text-sm text-slate-600 dark:text-slate-400">{a.description}</p>
+                    {assignmentLocked && aWeekWin && (
+                      <div className="rounded-xl border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 p-3 text-xs text-rose-800 dark:text-rose-200 flex items-center gap-2">
+                        <Lock className="h-4 w-4 shrink-0" />
+                        <span>
+                          {aWeekWin.status === "upcoming"
+                            ? `Week ${aWeekWin.weekNumber} has not opened yet (opens ${new Date(aWeekWin.opensAt).toLocaleDateString()}).`
+                            : `Assignment locked: Week ${aWeekWin.weekNumber} modules locked 14 days after opening (${new Date(aWeekWin.closesAt).toLocaleDateString()}).`}
+                        </span>
+                      </div>
+                    )}
                     {sub?.feedback && (
                       <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3 text-xs">
                         <strong>Mentor Feedback:</strong> {sub.feedback} {sub.score !== null ? `(Score: ${sub.score}/${a.max_score})` : ""}
@@ -1978,18 +2075,21 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                     )}
                     <Textarea
                       placeholder="Write your solution summary or approach..."
+                      disabled={assignmentLocked}
                       value={assignText[a.id] ?? sub?.submission_text ?? ""}
                       onChange={(e) => setAssignText({ ...assignText, [a.id]: e.target.value })}
                     />
                     <Input
                       placeholder="GitHub / PDF / Document URL"
+                      disabled={assignmentLocked}
                       value={assignUrl[a.id] ?? sub?.file_url ?? ""}
                       onChange={(e) => setAssignUrl({ ...assignUrl, [a.id]: e.target.value })}
                     />
                     <Button
                       size="sm"
+                      disabled={assignmentLocked}
                       onClick={async () => {
-                        await fetch("/api/student/actions", {
+                        const res = await fetch("/api/student/actions", {
                           method: "POST",
                           headers: { "Content-Type": "application/json" },
                           body: JSON.stringify({
@@ -2000,11 +2100,24 @@ export function CourseLmsClient({ slug }: { slug: string }) {
                             fileUrl: assignUrl[a.id] ?? sub?.file_url ?? "",
                           }),
                         });
+                        const resJson = await res.json().catch(() => ({}));
+                        if (!res.ok) {
+                          toast({
+                            type: "error",
+                            title: "Submission Blocked",
+                            description: resJson.error || "Assignment submission failed",
+                          });
+                          return;
+                        }
                         toast({ type: "success", title: "Assignment Submitted" });
                         await loadCourse();
                       }}
                     >
-                      {sub ? "Resubmit Assignment" : "Submit Assignment"}
+                      {assignmentLocked
+                        ? "Locked After 14 Days"
+                        : sub
+                          ? "Resubmit Assignment"
+                          : "Submit Assignment"}
                     </Button>
                   </Card>
                 );

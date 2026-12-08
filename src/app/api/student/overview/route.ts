@@ -45,6 +45,7 @@ export async function GET() {
         title: string;
         slug: string;
         duration: string;
+        fee_amount: string;
         image_url: string | null;
         mentor_name: string | null;
         mentor_id: string | null;
@@ -53,11 +54,10 @@ export async function GET() {
         faculty_name: string | null;
       }>(
         `SELECT e.id, e.course_id, e.status, e.progress_percent::text,
-                c.title, c.slug, c.duration, c.image_url,
+                c.title, c.slug, c.duration, c.fee_amount::text, c.image_url,
                 COALESCE(
                   m.display_name,
-                  (SELECT m2.display_name FROM course_mentors cm JOIN mentors m2 ON m2.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1),
-                  inst.full_name
+                  (SELECT m2.display_name FROM course_mentors cm JOIN mentors m2 ON m2.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1)
                 ) AS mentor_name,
                 COALESCE(
                   m.id,
@@ -169,7 +169,7 @@ export async function GET() {
         `SELECT m.id, m.display_name, m.qualification, m.experience_years, m.specialization, m.availability_status
          FROM mentors m
          JOIN users u ON u.id = m.user_id
-         WHERE u.status = 'active'
+         WHERE u.role = 'mentor' AND u.status = 'active'
          ORDER BY m.display_name ASC`
       ),
     ]);

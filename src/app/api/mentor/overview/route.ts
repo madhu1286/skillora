@@ -2,12 +2,12 @@ import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
-import { ensureFacultyMentorProfiles } from "@/lib/mentors/availability";
+import { ensureRegisteredMentorProfiles } from "@/lib/mentors/availability";
 
 export async function GET() {
   try {
-    const user = await requireRole(["mentor", "faculty", "staff", "admin"]);
-    await ensureFacultyMentorProfiles();
+    const user = await requireRole(["mentor", "admin"]);
+    await ensureRegisteredMentorProfiles();
 
     const mentor = await queryOne<{
       id: string;
@@ -17,7 +17,7 @@ export async function GET() {
       availability_status: string;
     }>(`SELECT * FROM mentors WHERE user_id = $1`, [user.id]);
 
-    if (!mentor && ["mentor", "faculty", "staff"].includes(user.role)) {
+    if (!mentor && user.role === "mentor") {
       return NextResponse.json({
         mentor: null,
         stats: {
@@ -91,7 +91,7 @@ export async function GET() {
          JOIN users u ON u.id = e.user_id
          JOIN courses c ON c.id = e.course_id
          LEFT JOIN student_profiles sp ON sp.user_id = u.id
-         WHERE e.status IN ('active', 'completed') AND ${scopeCondition}
+         WHERE e.status IN ('active', 'completed') AND c.fee_amount <= 0 AND ${scopeCondition}
          ORDER BY e.enrolled_at DESC NULLS LAST, u.full_name ASC`,
         params
       ),
@@ -124,7 +124,7 @@ export async function GET() {
          JOIN courses c ON c.id = e.course_id
          JOIN assignments a ON a.course_id = e.course_id
          LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = e.user_id
-         WHERE e.status IN ('active', 'completed') AND ${scopeCondition}
+         WHERE e.status IN ('active', 'completed') AND c.fee_amount <= 0 AND ${scopeCondition}
          ORDER BY CASE COALESCE(s.status, 'pending')
                     WHEN 'pending' THEN 1
                     WHEN 'resubmission_required' THEN 2
@@ -144,13 +144,13 @@ export async function GET() {
             `SELECT c.id AS course_id, c.course_code, c.title AS course_title
              FROM course_mentors cm
              JOIN courses c ON c.id = cm.course_id
-             WHERE cm.mentor_id = $1
+             WHERE cm.mentor_id = $1 AND c.fee_amount <= 0
              ORDER BY c.created_at DESC`,
             [mentorId]
           )
         : query<{ course_id: string; course_code: string; course_title: string }>(
             `SELECT id AS course_id, course_code, title AS course_title
-             FROM courses ORDER BY created_at DESC`
+             FROM courses WHERE fee_amount <= 0 ORDER BY created_at DESC`
           ),
     ]);
 

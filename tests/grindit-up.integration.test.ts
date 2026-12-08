@@ -16,9 +16,10 @@ import {
 import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
 import {
   assertMentorAvailableForCourse,
-  ensureFacultyMentorProfiles,
+  ensureRegisteredMentorProfiles,
   getSelectableMentorsForCourse,
 } from "@/lib/mentors/availability";
+import { getModuleWeekWindowStatus } from "@/lib/courses/week-schedule";
 import {
   consumeVerifiedSignupOtp,
   isDisposableEmailDomain,
@@ -487,24 +488,32 @@ describe("Grindit Up Core Platform Integration Tests", () => {
 
   it("unlocks free course certificates at 80% module completion and enforces single-course mentor exclusivity until all learners finish", async () => {
     const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
-    const passHash = await hashPassword("FacultyPass@2026");
-    const facultyUser = await queryOne<{ id: string; full_name: string }>(
+    const passHash = await hashPassword("MentorPass@2026");
+    const mentorUser = await queryOne<{ id: string; full_name: string }>(
       `INSERT INTO users (email, password_hash, full_name, role, status, email_verified)
-       VALUES ('prof.anitha@college.edu', $1, 'Prof. Anitha Nair', 'faculty', 'active', TRUE)
+       VALUES ('mentor.anitha@college.edu', $1, 'Mentor Anitha Nair', 'mentor', 'active', TRUE)
        RETURNING id, full_name`,
       [passHash]
     );
+    const facultyOnly = await queryOne<{ id: string }>(
+      `SELECT id FROM users WHERE role = 'faculty' LIMIT 1`
+    );
     const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'student' LIMIT 1`);
-    expect(facultyUser).not.toBeNull();
+    expect(mentorUser).not.toBeNull();
     expect(student).not.toBeNull();
 
-    // Ensure college faculty user has an active mentor profile
-    await ensureFacultyMentorProfiles();
+    // Ensure registered mentor has an active mentor profile while faculty users stay separate
+    await ensureRegisteredMentorProfiles();
     const mentorRow = await queryOne<{ id: string }>(
       `SELECT id FROM mentors WHERE user_id = $1`,
-      [facultyUser!.id]
+      [mentorUser!.id]
+    );
+    const facultyAsMentor = await queryOne<{ id: string }>(
+      `SELECT id FROM mentors WHERE user_id = $1`,
+      [facultyOnly!.id]
     );
     expect(mentorRow).not.toBeNull();
+    expect(facultyAsMentor).toBeNull();
 
     // Create Free Course C1 (5 modules -> 80% = 4 modules required) and Course C2
     const c1 = await queryOne<{ id: string }>(
@@ -707,5 +716,38 @@ describe("Grindit Up Core Platform Integration Tests", () => {
 
     const afterPass40 = await checkCourseCertificateEligibility(student!.id, paidCourse!.id);
     expect(afterPass40.eligible).toBe(true);
+  });
+
+  it("opens weeks sequentially every 7 days and locks modules and assignments 14 days after opening", () => {
+    const enrolledAt = new Date("2026-01-01T00:00:00.000Z");
+
+    // Day 0: Week 1 is open (14d left); Week 2 is locked/upcoming (opens in 7d)
+    const day0 = new Date("2026-01-01T01:00:00.000Z");
+    const w1Day0 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 1, now: day0 });
+    const w2Day0 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 2, now: day0 });
+    expect(w1Day0.status).toBe("open");
+    expect(w1Day0.isLocked).toBe(false);
+    expect(w2Day0.status).toBe("upcoming");
+    expect(w2Day0.isLocked).toBe(true);
+
+    // Day 8: Week 1 & Week 2 are both open
+    const day8 = new Date("2026-01-09T00:00:00.000Z");
+    expect(getModuleWeekWindowStatus({ enrolledAt, weekNumber: 1, now: day8 }).status).toBe("open");
+    expect(getModuleWeekWindowStatus({ enrolledAt, weekNumber: 2, now: day8 }).status).toBe("open");
+
+    // Day 15 (>14 days after Week 1 opened): Week 1 is locked (expired), Week 2 is still open!
+    const day15 = new Date("2026-01-16T00:00:00.000Z");
+    const w1Day15 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 1, now: day15 });
+    const w2Day15 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 2, now: day15 });
+    expect(w1Day15.status).toBe("expired");
+    expect(w1Day15.isLocked).toBe(true);
+    expect(w2Day15.status).toBe("open");
+    expect(w2Day15.isLocked).toBe(false);
+
+    // Day 22 (>14 days after Week 2 opened on Day 7): Week 2 is locked (expired)
+    const day22 = new Date("2026-01-23T00:00:00.000Z");
+    const w2Day22 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 2, now: day22 });
+    expect(w2Day22.status).toBe("expired");
+    expect(w2Day22.isLocked).toBe(true);
   });
 });

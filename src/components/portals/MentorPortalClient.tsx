@@ -265,10 +265,10 @@ export function MentorPortalClient({ user }: { user: SessionUser }) {
                   <div>
                     <h2 className="text-xl font-extrabold flex items-center gap-2">
                       <Users className="h-5 w-5 text-[#2F71E3]" />
-                      Enrolled Learners ({filteredStudents.length})
+                      Free Course Enrolled Learners ({filteredStudents.length})
                     </h2>
                     <p className="text-xs text-slate-500">
-                      Click any learner row to inspect completed modules, lessons, quiz scores, assignments, and academic profile.
+                      Track students enrolled in free courses — click any learner row to inspect completed modules, lessons, quiz scores, assignments, and academic profile.
                     </p>
                   </div>
                   <div className="flex flex-wrap gap-2">

@@ -7,6 +7,10 @@ import {
   issueCourseCertificate,
 } from "@/lib/certificates/generator";
 import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
+import {
+  getModuleWeekWindowStatus,
+  resolveModuleWeekNumber,
+} from "@/lib/courses/week-schedule";
 
 export async function POST(req: NextRequest) {
   try {
@@ -16,6 +20,44 @@ export async function POST(req: NextRequest) {
 
     if (action === "submit_assignment") {
       const { assignmentId, courseId, submissionText, fileUrl } = body;
+
+      if (user.role !== "admin") {
+        const assignMod = await queryOne<{
+          module_id: string | null;
+          week_number: number | null;
+          module_order: number | null;
+        }>(
+          `SELECT a.module_id, m.week_number, m.module_order
+           FROM assignments a
+           LEFT JOIN course_modules m ON m.id = a.module_id
+           WHERE a.id = $1 AND a.course_id = $2`,
+          [assignmentId, courseId]
+        );
+        const enrRow = await queryOne<{ enrolled_at: string | null }>(
+          `SELECT COALESCE(enrolled_at, created_at)::text AS enrolled_at
+           FROM enrollments WHERE user_id = $1 AND course_id = $2`,
+          [user.id, courseId]
+        );
+        if (assignMod?.module_id && assignMod.module_order !== null && enrRow) {
+          const weekNum = resolveModuleWeekNumber(assignMod.week_number, assignMod.module_order);
+          const win = getModuleWeekWindowStatus({
+            enrolledAt: enrRow.enrolled_at,
+            weekNumber: weekNum,
+          });
+          if (win.isLocked) {
+            return NextResponse.json(
+              {
+                error:
+                  win.status === "upcoming"
+                    ? `Week ${win.weekNumber} assignments open on ${new Date(win.opensAt).toLocaleDateString()}.`
+                    : `Assignment locked: Week ${win.weekNumber} modules locked 14 days after opening (${new Date(win.closesAt).toLocaleDateString()}).`,
+              },
+              { status: 403 }
+            );
+          }
+        }
+      }
+
       await query(
         `INSERT INTO assignment_submissions (assignment_id, student_id, course_id, submission_text, file_url, status, submitted_at)
          VALUES ($1, $2, $3, $4, $5, 'submitted', NOW())
@@ -76,8 +118,9 @@ export async function POST(req: NextRequest) {
         id: string;
         course_id: string;
         course_title: string;
+        fee_amount: string;
       }>(
-        `SELECT e.id, e.course_id, c.title AS course_title
+        `SELECT e.id, e.course_id, c.title AS course_title, c.fee_amount::text
          FROM enrollments e
          JOIN courses c ON c.id = e.course_id
          WHERE e.id = $1 AND e.user_id = $2 AND e.status IN ('active', 'completed')`,
@@ -85,6 +128,12 @@ export async function POST(req: NextRequest) {
       );
       if (!enr) {
         return NextResponse.json({ error: "Enrollment not found" }, { status: 404 });
+      }
+      if (parseFloat(enr.fee_amount || "0") > 0) {
+        return NextResponse.json(
+          { error: "Mentor tracking applies to free courses. Paid courses are taught by assigned faculty lecturers." },
+          { status: 400 }
+        );
       }
 
       const mentor = await queryOne<{
@@ -96,7 +145,7 @@ export async function POST(req: NextRequest) {
         `SELECT m.id, m.user_id, m.display_name, u.email
          FROM mentors m
          JOIN users u ON u.id = m.user_id
-         WHERE m.id = $1 AND u.status = 'active'`,
+         WHERE m.id = $1 AND u.role = 'mentor' AND u.status = 'active'`,
         [mentorId]
       );
       if (!mentor) {

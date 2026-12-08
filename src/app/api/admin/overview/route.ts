@@ -98,6 +98,7 @@ export async function GET() {
         `SELECT m.*, u.email, u.status AS user_status
          FROM mentors m
          JOIN users u ON u.id = m.user_id
+         WHERE u.role = 'mentor'
          ORDER BY m.created_at ASC`
       ),
       query(

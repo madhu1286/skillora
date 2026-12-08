@@ -6,6 +6,10 @@ import {
   checkCourseCertificateEligibility,
   issueCourseCertificate,
 } from "@/lib/certificates/generator";
+import {
+  getModuleWeekWindowStatus,
+  resolveModuleWeekNumber,
+} from "@/lib/courses/week-schedule";
 
 export async function POST(req: NextRequest) {
   try {
@@ -24,6 +28,7 @@ export async function POST(req: NextRequest) {
 
     const exam = await queryOne<{
       id: string;
+      module_id: string | null;
       title: string;
       pass_percentage: string;
       max_attempts: number;
@@ -32,7 +37,7 @@ export async function POST(req: NextRequest) {
       scheduled_at: string | null;
       fee_amount: string;
     }>(
-      `SELECT e.id, e.title, e.pass_percentage::text, e.max_attempts, e.camera_required,
+      `SELECT e.id, e.module_id, e.title, e.pass_percentage::text, e.max_attempts, e.camera_required,
               e.is_final_exam, e.scheduled_at::text, c.fee_amount::text
        FROM main_examinations e
        JOIN courses c ON c.id = e.course_id
@@ -40,6 +45,36 @@ export async function POST(req: NextRequest) {
       [examId, courseId]
     );
     if (!exam) return NextResponse.json({ error: "Examination not found" }, { status: 404 });
+
+    if (user.role !== "admin" && !exam.is_final_exam && exam.module_id) {
+      const modInfo = await queryOne<{ week_number: number | null; module_order: number }>(
+        `SELECT week_number, module_order FROM course_modules WHERE id = $1`,
+        [exam.module_id]
+      );
+      const enrInfo = await queryOne<{ enrolled_at: string | null }>(
+        `SELECT COALESCE(enrolled_at, created_at)::text AS enrolled_at
+         FROM enrollments WHERE user_id = $1 AND course_id = $2`,
+        [user.id, courseId]
+      );
+      if (modInfo && enrInfo) {
+        const weekNum = resolveModuleWeekNumber(modInfo.week_number, modInfo.module_order);
+        const win = getModuleWeekWindowStatus({
+          enrolledAt: enrInfo.enrolled_at,
+          weekNumber: weekNum,
+        });
+        if (win.isLocked) {
+          return NextResponse.json(
+            {
+              error:
+                win.status === "upcoming"
+                  ? `Week ${win.weekNumber} quiz opens on ${new Date(win.opensAt).toLocaleDateString()}.`
+                  : `Week ${win.weekNumber} locked 14 days after opening (${new Date(win.closesAt).toLocaleDateString()}).`,
+            },
+            { status: 403 }
+          );
+        }
+      }
+    }
 
     if (exam.scheduled_at && Date.now() < new Date(exam.scheduled_at).getTime()) {
       return NextResponse.json(

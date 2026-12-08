@@ -25,31 +25,32 @@ export interface SelectableMentorRow {
 }
 
 /**
- * Ensures every active `faculty` or `mentor` user has a row in `mentors`
- * so students can select their college faculty as mentor and faculty can
- * view their students' statistics inside the Mentor Portal.
+ * Ensures every active registered `mentor` user has a row in `mentors`
+ * so students can select registered mentors for free courses. Faculty users
+ * remain separate on `/faculty` and are not listed as mentors.
  */
-export async function ensureFacultyMentorProfiles(): Promise<void> {
+export async function ensureRegisteredMentorProfiles(): Promise<void> {
   await query(
     `INSERT INTO mentors (
-       user_id, display_name, photo_url, qualification, experience_years, specialization, bio
+       user_id, display_name, photo_url, qualification, experience_years, specialization
      )
      SELECT
        u.id,
        u.full_name,
        u.avatar_url,
-       COALESCE(NULLIF(fp.qualification, ''), 'College Faculty & Mentor'),
-       COALESCE(fp.experience_years, 0),
-       COALESCE(NULLIF(fp.specialization, ''), 'Student Progress & Course Mentorship'),
-       fp.bio
+       'Student Progress Mentor',
+       0,
+       'Student Progress & Free Course Mentorship'
      FROM users u
-     LEFT JOIN faculty_profiles fp ON fp.user_id = u.id
-     WHERE u.role IN ('faculty', 'mentor')
+     WHERE u.role = 'mentor'
        AND u.status = 'active'
        AND NOT EXISTS (SELECT 1 FROM mentors m WHERE m.user_id = u.id)
      ON CONFLICT (user_id) DO NOTHING`
   );
 }
+
+// Keep alias for internal callers
+export const ensureFacultyMentorProfiles = ensureRegisteredMentorProfiles;
 
 /**
  * Returns a map of `mentor_id -> active course lock`.
@@ -142,7 +143,7 @@ export async function getSelectableMentorsForCourse(
   courseHasFixedMentor: boolean;
   mentors: SelectableMentorRow[];
 }> {
-  await ensureFacultyMentorProfiles();
+  await ensureRegisteredMentorProfiles();
 
   const fixedMentor = await queryOne<{ mentor_id: string }>(
     `SELECT mentor_id FROM course_mentors WHERE course_id = $1 ORDER BY created_at DESC LIMIT 1`,
@@ -168,7 +169,7 @@ export async function getSelectableMentorsForCourse(
             m.specialization, m.availability_status, m.max_capacity, m.active_students_count, m.rating::text
      FROM mentors m
      JOIN users u ON u.id = m.user_id
-     WHERE u.status = 'active'
+     WHERE u.role = 'mentor' AND u.status = 'active'
      ORDER BY m.display_name ASC`
   );
 

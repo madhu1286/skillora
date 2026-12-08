@@ -5,6 +5,10 @@ import {
   checkCourseCertificateEligibility,
   issueCourseCertificate,
 } from "@/lib/certificates/generator";
+import {
+  getModuleWeekWindowStatus,
+  resolveModuleWeekNumber,
+} from "@/lib/courses/week-schedule";
 
 export async function POST(req: NextRequest) {
   try {
@@ -13,6 +17,42 @@ export async function POST(req: NextRequest) {
 
     if (!lessonId || !courseId) {
       return NextResponse.json({ error: "lessonId and courseId required" }, { status: 400 });
+    }
+
+    if (user.role !== "admin") {
+      const lessonMod = await queryOne<{
+        week_number: number | null;
+        module_order: number;
+      }>(
+        `SELECT m.week_number, m.module_order
+         FROM lessons l
+         JOIN course_modules m ON m.id = l.module_id
+         WHERE l.id = $1 AND m.course_id = $2`,
+        [lessonId, courseId]
+      );
+      const enr = await queryOne<{ enrolled_at: string | null }>(
+        `SELECT COALESCE(enrolled_at, created_at)::text AS enrolled_at
+         FROM enrollments WHERE user_id = $1 AND course_id = $2`,
+        [user.id, courseId]
+      );
+      if (lessonMod && enr) {
+        const weekNum = resolveModuleWeekNumber(lessonMod.week_number, lessonMod.module_order);
+        const win = getModuleWeekWindowStatus({
+          enrolledAt: enr.enrolled_at,
+          weekNumber: weekNum,
+        });
+        if (win.isLocked) {
+          return NextResponse.json(
+            {
+              error:
+                win.status === "upcoming"
+                  ? `Week ${win.weekNumber} has not opened yet (opens ${new Date(win.opensAt).toLocaleDateString()}).`
+                  : `Week ${win.weekNumber} locked 14 days after opening (ended ${new Date(win.closesAt).toLocaleDateString()}).`,
+            },
+            { status: 403 }
+          );
+        }
+      }
     }
 
     await query(

@@ -5,7 +5,7 @@ import { createNotification, sendEmail } from "@/lib/notifications";
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireRole(["mentor", "faculty", "staff", "admin"]);
+    const user = await requireRole(["mentor", "admin"]);
     const body = await req.json();
     const { action } = body;
 
@@ -16,14 +16,15 @@ export async function POST(req: NextRequest) {
 
     if (action === "send_reminder") {
       const { studentId, courseId, message, assignmentTitle } = body;
-      if (["mentor", "faculty", "staff"].includes(user.role)) {
+      if (user.role === "mentor") {
         const assigned = await queryOne<{ id: string }>(
-          `SELECT id FROM enrollments
-           WHERE user_id = $1 AND course_id = $2
-             AND (assigned_mentor_id = $3
-                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id = $3)
-                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id IS NULL
-                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3)))`,
+          `SELECT e.id FROM enrollments e
+           JOIN courses c ON c.id = e.course_id
+           WHERE e.user_id = $1 AND e.course_id = $2 AND c.fee_amount <= 0
+             AND (e.assigned_mentor_id = $3
+                  OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id = $3)
+                  OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id IS NULL
+                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = e.course_id AND cm.mentor_id = $3)))`,
           [studentId, courseId, mentor?.id ?? null]
         );
         if (!assigned) {
@@ -81,14 +82,15 @@ export async function POST(req: NextRequest) {
       );
       if (!sub) return NextResponse.json({ error: "Submission not found" }, { status: 404 });
 
-      if (["mentor", "faculty", "staff"].includes(user.role)) {
+      if (user.role === "mentor") {
         const assigned = await queryOne<{ id: string }>(
-          `SELECT id FROM enrollments
-           WHERE user_id = $1 AND course_id = $2
-             AND (assigned_mentor_id = $3
-                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id = $3)
-                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id IS NULL
-                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3)))`,
+          `SELECT e.id FROM enrollments e
+           JOIN courses c ON c.id = e.course_id
+           WHERE e.user_id = $1 AND e.course_id = $2 AND c.fee_amount <= 0
+             AND (e.assigned_mentor_id = $3
+                  OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id = $3)
+                  OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id IS NULL
+                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = e.course_id AND cm.mentor_id = $3)))`,
           [sub.student_id, sub.course_id, mentor?.id ?? null]
         );
         if (!assigned) {

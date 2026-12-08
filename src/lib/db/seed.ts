@@ -161,7 +161,62 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
     [staffWebId, staffAiId]
   );
 
-  // Faculty / Mentors
+  // Dedicated Faculty Users (teach Paid Courses, Internships & Workshops in /faculty)
+  const dedicatedFaculty = [
+    {
+      email: "faculty.arjun@grinditup.edu",
+      name: "Dr. Arjun Menon",
+      qual: "Ph.D. Computer Science, IIT Bombay",
+      exp: 12,
+      spec: "Distributed Systems & Full Stack Engineering",
+      bio: "Lead paid bootcamp instructor specializing in cloud architecture.",
+      dept: "Computer Science",
+      seed: "Arjun+Menon",
+    },
+    {
+      email: "faculty.kavya@grinditup.edu",
+      name: "Prof. Kavya Reddy",
+      qual: "M.Tech AI, IIIT Hyderabad",
+      exp: 8,
+      spec: "Applied AI & Production ML",
+      bio: "Faculty instructor for paid machine learning and internship cohorts.",
+      dept: "Artificial Intelligence",
+      seed: "Kavya+Reddy",
+    },
+    {
+      email: "faculty.meera@grinditup.edu",
+      name: "Dr. Meera Iyer",
+      qual: "M.S. Software Systems, BITS Pilani",
+      exp: 10,
+      spec: "Java Spring Boot & Microservices",
+      bio: "Enterprise backend lecturer leading live weekend cohorts.",
+      dept: "Software Engineering",
+      seed: "Meera+Iyer",
+    },
+  ];
+  const facultyUserIds: string[] = [];
+  for (const f of dedicatedFaculty) {
+    const fRes = await driver.query<{ id: string }>(
+      `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
+       VALUES ($1, $2, $3, 'faculty', 'active', TRUE, '+91 98765 11000', $4)
+       RETURNING id`,
+      [
+        f.email,
+        demoPassHash,
+        f.name,
+        `https://api.dicebear.com/9.x/initials/svg?seed=${f.seed}&backgroundColor=4c1d95`,
+      ]
+    );
+    const fuid = fRes.rows[0].id;
+    facultyUserIds.push(fuid);
+    await driver.query(
+      `INSERT INTO faculty_profiles (user_id, qualification, experience_years, specialization, bio, department, rating)
+       VALUES ($1, $2, $3, $4, $5, $6, 4.90)`,
+      [fuid, f.qual, f.exp, f.spec, f.bio, f.dept]
+    );
+  }
+
+  // Dedicated Mentors (track Free Course learners & module progress in /mentor)
   const mentorUsers = [
     {
       email: "mentor.rohan@grinditup.edu",
@@ -196,27 +251,21 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   ];
 
   const mentorIds: string[] = [];
-  const facultyUserIds: string[] = [];
+  const mentorUserIds: string[] = [];
   for (const m of mentorUsers) {
     const uRes = await driver.query<{ id: string }>(
       `INSERT INTO users (email, password_hash, full_name, role, status, email_verified, phone, avatar_url)
-       VALUES ($1, $2, $3, 'faculty', 'active', TRUE, '+91 98765 11100', $4)
+       VALUES ($1, $2, $3, 'mentor', 'active', TRUE, '+91 98765 11100', $4)
        RETURNING id`,
       [
         m.email,
         demoPassHash,
         m.name,
-        `https://api.dicebear.com/9.x/initials/svg?seed=${m.seed}&backgroundColor=312e81`,
+        `https://api.dicebear.com/9.x/initials/svg?seed=${m.seed}&backgroundColor=0f766e`,
       ]
     );
     const uid = uRes.rows[0].id;
-    facultyUserIds.push(uid);
-
-    await driver.query(
-      `INSERT INTO faculty_profiles (user_id, qualification, experience_years, specialization, bio, department, rating)
-       VALUES ($1, $2, $3, $4, $5, $6, 4.90)`,
-      [uid, m.qual, m.exp, m.spec, m.bio, m.dept]
-    );
+    mentorUserIds.push(uid);
 
     const mRes = await driver.query<{ id: string }>(
       `INSERT INTO mentors (user_id, display_name, photo_url, qualification, experience_years, specialization, bio, availability_status, max_capacity, active_students_count, rating)
@@ -1094,7 +1143,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
      VALUES
        ($1, 'Welcome to Grindit Up!', 'Your Full Stack Web Development course and mentor Rohan Deshmukh are active.', 'success', '/student'),
        ($2, 'New Student Assigned', 'Aarav Sharma has been assigned to you for Full Stack Web Development.', 'info', '/mentor')`,
-    [student1Id, facultyUserIds[0]]
+    [student1Id, mentorUserIds[0]]
   );
 
   await driver.query(

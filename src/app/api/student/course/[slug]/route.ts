@@ -41,8 +41,10 @@ export async function GET(
       status: string;
       progress_percent: string;
       assigned_mentor_id: string | null;
+      enrolled_at: string | null;
     }>(
-      `SELECT id, status, progress_percent::text, assigned_mentor_id
+      `SELECT id, status, progress_percent::text, assigned_mentor_id,
+              COALESCE(enrolled_at, created_at)::text AS enrolled_at
        FROM enrollments WHERE user_id = $1 AND course_id = $2`,
       [user.id, course.id]
     );

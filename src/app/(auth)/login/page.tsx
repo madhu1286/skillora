@@ -54,7 +54,7 @@ const PORTAL_TABS: Array<{
   {
     id: "mentor",
     label: "Mentor",
-    subtitle: "College faculty & mentors track enrolled learners & completion stats",
+    subtitle: "Registered mentors track free-course learners & module completion",
     icon: <UserCheck className="h-4 w-4" />,
   },
   {
