@@ -22,6 +22,8 @@ export async function GET() {
       internshipAppsRes,
       workshopsRes,
       workshopRegsRes,
+      collegeWorkshopsRes,
+      collegeWorkshopRegsRes,
       cmsRes,
       auditRes,
       cameraRes,
@@ -147,6 +149,18 @@ export async function GET() {
          LEFT JOIN users u ON u.id = wr.user_id
          ORDER BY wr.registered_at DESC`
       ),
+      query(`SELECT * FROM college_workshops ORDER BY workshop_date ASC, created_at DESC`),
+      query(
+        `SELECT r.id, r.workshop_id, r.student_name, r.student_email,
+                r.college_name, r.branch, r.otp_verified,
+                r.certificate_issued, r.certificate_type, r.certificate_code,
+                r.registered_at::text,
+                w.title AS workshop_title, w.status AS workshop_status,
+                w.workshop_date::text AS workshop_date
+         FROM college_workshop_registrations r
+         JOIN college_workshops w ON w.id = r.workshop_id
+         ORDER BY r.registered_at DESC`
+      ),
       query(`SELECT section_key, content FROM homepage_content`),
       query(
         `SELECT al.*, u.full_name AS actor_name
@@ -261,6 +275,8 @@ export async function GET() {
       internshipApplications: internshipAppsRes.rows,
       workshops: workshopsRes.rows,
       workshopRegistrations: workshopRegsRes.rows,
+      collegeWorkshops: collegeWorkshopsRes.rows,
+      collegeWorkshopRegistrations: collegeWorkshopRegsRes.rows,
       cms,
       auditLogs: auditRes.rows,
       cameraVerifications: cameraRes.rows,

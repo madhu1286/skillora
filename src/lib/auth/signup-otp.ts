@@ -76,9 +76,17 @@ export async function hasRealMailServer(email: string): Promise<boolean> {
   }
 }
 
+export type OtpVerificationScope = "signup" | "college_workshop";
+
+function getOtpStorageKey(email: string, scope: OtpVerificationScope = "signup"): string {
+  const normalized = email.trim().toLowerCase();
+  return scope === "college_workshop" ? `cw:${normalized}` : normalized;
+}
+
 export async function issueSignupOtp(params: {
   email: string;
   fullName?: string;
+  scope?: OtpVerificationScope;
 }): Promise<{
   sent: boolean;
   provider: string;
@@ -87,12 +95,14 @@ export async function issueSignupOtp(params: {
 }> {
   await ensureSignupOtpTable();
   const normalizedEmail = params.email.trim().toLowerCase();
+  const scope: OtpVerificationScope = params.scope || "signup";
+  const storageKey = getOtpStorageKey(normalizedEmail, scope);
 
   // Enforce 30-second cooldown between resend attempts
   const recent = await queryOne<{ created_at: string }>(
     `SELECT created_at::text FROM signup_email_otps
      WHERE email = $1 AND created_at > NOW() - INTERVAL '30 seconds'`,
-    [normalizedEmail]
+    [storageKey]
   );
   if (recent) {
     return {
@@ -114,26 +124,35 @@ export async function issueSignupOtp(params: {
        verified = FALSE,
        expires_at = EXCLUDED.expires_at,
        created_at = NOW()`,
-    [normalizedEmail, otpHash]
+    [storageKey, otpHash]
   );
 
   const displayName = params.fullName?.trim() || "Learner";
+  const purposePrompt =
+    scope === "college_workshop"
+      ? "confirm your Gmail for the College Workshop so your certificate can be sent after completion"
+      : "confirm your email and create your Grindit Up account";
+
   const mailResult = await sendEmail({
     to: normalizedEmail,
-    subject: `Grindit Up Verification Code: ${otp}`,
-    templateName: "signup_email_otp",
-    text: `Hi ${displayName}, your Grindit Up verification code is ${otp}. This code expires in 10 minutes.`,
+    subject:
+      scope === "college_workshop"
+        ? `Grindit Up College Workshop Verification Code: ${otp}`
+        : `Grindit Up Verification Code: ${otp}`,
+    templateName:
+      scope === "college_workshop" ? "college_workshop_email_otp" : "signup_email_otp",
+    text: `Hi ${displayName}, your Grindit Up verification code is ${otp}. Enter it to ${purposePrompt}. This code expires in 10 minutes.`,
     html: `
       <div style="font-family:system-ui,-apple-system,sans-serif;max-width:520px;margin:auto;padding:24px;border:1px solid #e2e8f0;border-radius:16px;">
         <h2 style="margin:0 0 8px;color:#4c1d95;">Verify Your Email — Grindit Up</h2>
-        <p style="color:#334155;font-size:14px;">Hi ${displayName}, enter this 6-digit verification code to confirm your email and create your Grindit Up account:</p>
+        <p style="color:#334155;font-size:14px;">Hi ${displayName}, enter this 6-digit verification code to ${purposePrompt}:</p>
         <div style="margin:20px 0;padding:16px;background:#f8fafc;border-radius:12px;text-align:center;font-size:32px;font-weight:800;letter-spacing:8px;color:#0f172a;">
           ${otp}
         </div>
         <p style="color:#64748b;font-size:12px;">This code expires in 10 minutes. If you didn't request this, you can safely ignore this email.</p>
       </div>
     `,
-    payload: { email: normalizedEmail },
+    payload: { email: normalizedEmail, scope },
   });
 
   if (mailResult.status === "sent") {
@@ -165,9 +184,10 @@ export async function issueSignupOtp(params: {
 export async function verifySignupOtpCode(params: {
   email: string;
   otp: string;
+  scope?: OtpVerificationScope;
 }): Promise<{ ok: boolean; error?: string }> {
   await ensureSignupOtpTable();
-  const normalizedEmail = params.email.trim().toLowerCase();
+  const storageKey = getOtpStorageKey(params.email, params.scope || "signup");
   const row = await queryOne<{
     otp_hash: string;
     attempts: number;
@@ -176,7 +196,7 @@ export async function verifySignupOtpCode(params: {
   }>(
     `SELECT otp_hash, attempts, verified, (expires_at <= NOW()) AS expired
      FROM signup_email_otps WHERE email = $1`,
-    [normalizedEmail]
+    [storageKey]
   );
 
   if (!row) {
@@ -195,27 +215,30 @@ export async function verifySignupOtpCode(params: {
   if (hashOtp(params.otp) !== row.otp_hash) {
     await query(
       `UPDATE signup_email_otps SET attempts = attempts + 1 WHERE email = $1`,
-      [normalizedEmail]
+      [storageKey]
     );
     return { ok: false, error: "Invalid 6-digit OTP code." };
   }
 
   await query(
     `UPDATE signup_email_otps SET verified = TRUE WHERE email = $1`,
-    [normalizedEmail]
+    [storageKey]
   );
   return { ok: true };
 }
 
-export async function consumeVerifiedSignupOtp(email: string): Promise<boolean> {
+export async function consumeVerifiedSignupOtp(
+  email: string,
+  scope: OtpVerificationScope = "signup"
+): Promise<boolean> {
   await ensureSignupOtpTable();
-  const normalizedEmail = email.trim().toLowerCase();
+  const storageKey = getOtpStorageKey(email, scope);
   const row = await queryOne<{ verified: boolean; expired: boolean }>(
     `SELECT verified, (expires_at <= NOW()) AS expired
      FROM signup_email_otps WHERE email = $1`,
-    [normalizedEmail]
+    [storageKey]
   );
   if (!row || !row.verified || row.expired) return false;
-  await query(`DELETE FROM signup_email_otps WHERE email = $1`, [normalizedEmail]);
+  await query(`DELETE FROM signup_email_otps WHERE email = $1`, [storageKey]);
   return true;
 }

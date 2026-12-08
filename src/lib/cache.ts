@@ -7,6 +7,7 @@ export function revalidatePublicPages() {
     revalidatePath("/courses");
     revalidatePath("/internships");
     revalidatePath("/workshops");
+    revalidatePath("/college-workshop");
     revalidatePath("/mentors");
   } catch {
     // Ignore outside Next.js request context (e.g. unit tests)

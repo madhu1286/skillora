@@ -137,6 +137,39 @@ const SCHEMA_COMPAT_MIGRATIONS = `
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
   );
+  CREATE TABLE IF NOT EXISTS college_workshops (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    title TEXT NOT NULL,
+    slug TEXT NOT NULL UNIQUE,
+    workshop_date DATE NOT NULL,
+    days_count INTEGER NOT NULL DEFAULT 1,
+    days_label TEXT,
+    schedule_details TEXT,
+    members_going TEXT,
+    venue_college TEXT,
+    whatsapp_group_link TEXT,
+    is_published BOOLEAN NOT NULL DEFAULT FALSE,
+    status TEXT NOT NULL DEFAULT 'upcoming' CHECK (status IN ('upcoming', 'live', 'completed', 'cancelled')),
+    created_by UUID REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE TABLE IF NOT EXISTS college_workshop_registrations (
+    id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    workshop_id UUID NOT NULL REFERENCES college_workshops(id) ON DELETE CASCADE,
+    student_name TEXT NOT NULL,
+    student_email TEXT NOT NULL,
+    college_name TEXT NOT NULL,
+    branch TEXT NOT NULL,
+    otp_verified BOOLEAN NOT NULL DEFAULT TRUE,
+    certificate_issued BOOLEAN NOT NULL DEFAULT FALSE,
+    certificate_type TEXT DEFAULT 'participation',
+    certificate_code TEXT,
+    registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_college_workshop_reg_email
+    ON college_workshop_registrations(workshop_id, LOWER(student_email));
+  ALTER TABLE certificates ADD COLUMN IF NOT EXISTS college_workshop_id UUID REFERENCES college_workshops(id) ON DELETE SET NULL;
   DO $$
   BEGIN
     ALTER TABLE workshop_registrations ALTER COLUMN user_id DROP NOT NULL;
@@ -255,3 +288,4 @@ export async function ensureCourseCurriculumColumns(): Promise<void> {
 }
 
 export const ensureWorkshopCommunityColumns = ensureCourseCurriculumColumns;
+export const ensureCollegeWorkshopColumns = ensureCourseCurriculumColumns;

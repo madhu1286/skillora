@@ -6,8 +6,10 @@ import {
   BookOpen,
   Briefcase,
   Building2,
+  Calendar,
   Camera,
   CheckCircle2,
+  Clock,
   CreditCard,
   Download,
   ExternalLink,
@@ -190,6 +192,36 @@ interface AdminData {
     workshop_title: string;
     workshop_status: string;
   }>;
+  collegeWorkshops?: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    workshop_date: string;
+    days_count: number;
+    days_label?: string | null;
+    schedule_details?: string | null;
+    members_going?: string | null;
+    venue_college?: string | null;
+    whatsapp_group_link?: string | null;
+    is_published: boolean;
+    status: string;
+  }>;
+  collegeWorkshopRegistrations?: Array<{
+    id: string;
+    workshop_id: string;
+    student_name: string;
+    student_email: string;
+    college_name: string;
+    branch: string;
+    otp_verified: boolean;
+    certificate_issued: boolean;
+    certificate_type?: string | null;
+    certificate_code?: string | null;
+    registered_at: string;
+    workshop_title: string;
+    workshop_status: string;
+    workshop_date: string;
+  }>;
   cms: {
     brand?: { heroHeadline?: string; heroDescription?: string; announcementBanner?: string };
     leadership?: LeadershipProfile[];
@@ -298,6 +330,10 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     id: string;
     title: string;
   } | null>(null);
+  const [confirmDeleteCollegeWorkshop, setConfirmDeleteCollegeWorkshop] = useState<{
+    id: string;
+    title: string;
+  } | null>(null);
   const [idCardModal, setIdCardModal] = useState<{
     id: string;
     fullName: string;
@@ -364,6 +400,31 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     Record<string, "participation" | "appreciation" | "completion">
   >({});
   const [workshopWhatsappDraft, setWorkshopWhatsappDraft] = useState<Record<string, string>>({});
+  const [newCollegeWorkshop, setNewCollegeWorkshop] = useState({
+    title: "",
+    workshopDate: "",
+    daysCount: "1",
+    daysLabel: "",
+    scheduleDetails: "",
+    membersGoing: "",
+    venueCollege: "",
+    whatsappGroupLink: "",
+    isPublished: true,
+  });
+  const [editingCollegeWorkshop, setEditingCollegeWorkshop] = useState<{
+    id: string;
+    title: string;
+    workshopDate: string;
+    daysCount: string;
+    daysLabel: string;
+    scheduleDetails: string;
+    membersGoing: string;
+    venueCollege: string;
+    whatsappGroupLink: string;
+  } | null>(null);
+  const [collegeWorkshopCertType, setCollegeWorkshopCertType] = useState<
+    Record<string, "participation" | "appreciation" | "completion">
+  >({});
   const [newInternship, setNewInternship] = useState({
     title: "",
     description: "",
@@ -450,6 +511,12 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
     { id: "courses", label: "Courses & Approvals", icon: <BookOpen className="h-4 w-4" />, badge: data?.stats.pendingApprovals },
     { id: "mentors", label: "Mentors & Mapping", icon: <Shield className="h-4 w-4" /> },
     { id: "programs", label: "Internships & Workshops", icon: <Briefcase className="h-4 w-4" /> },
+    {
+      id: "college-workshops",
+      label: "College Workshops",
+      icon: <Calendar className="h-4 w-4" />,
+      badge: data?.collegeWorkshops?.filter((cw) => cw.is_published).length,
+    },
     { id: "payments", label: "Payments & Reports", icon: <CreditCard className="h-4 w-4" /> },
     { id: "certificates", label: "Certificates & Camera", icon: <Award className="h-4 w-4" /> },
     { id: "cms", label: "Homepage, Logo & Leaders", icon: <Globe className="h-4 w-4" /> },
@@ -2058,6 +2125,612 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
             </div>
           )}
 
+          {/* COLLEGE WORKSHOPS */}
+          {tab === "college-workshops" && (
+            <div className="space-y-6">
+              <Card className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-lg">Schedule &amp; Publish College Workshop</h3>
+                    <p className="text-xs text-slate-500">
+                      Set the workshop title, date, number of days, schedule, members going, and
+                      WhatsApp group link. Only published workshops display under the public College
+                      Workshop option.
+                    </p>
+                  </div>
+                  <Badge variant="cyan">
+                    {(data.collegeWorkshops || []).filter((cw) => cw.is_published).length} Published
+                  </Badge>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold">Title of Workshop *</label>
+                    <Input
+                      placeholder="e.g. Full-Stack AI Campus Bootcamp"
+                      value={newCollegeWorkshop.title}
+                      onChange={(e) =>
+                        setNewCollegeWorkshop({ ...newCollegeWorkshop, title: e.target.value })
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div>
+                    <label className="text-xs font-semibold">Workshop Date *</label>
+                    <Input
+                      type="date"
+                      value={newCollegeWorkshop.workshopDate}
+                      onChange={(e) =>
+                        setNewCollegeWorkshop({
+                          ...newCollegeWorkshop,
+                          workshopDate: e.target.value,
+                        })
+                      }
+                      className="mt-1"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-2">
+                    <div>
+                      <label className="text-xs font-semibold">Days of Workshop *</label>
+                      <Input
+                        type="number"
+                        min={1}
+                        placeholder="1 or 2"
+                        value={newCollegeWorkshop.daysCount}
+                        onChange={(e) =>
+                          setNewCollegeWorkshop({
+                            ...newCollegeWorkshop,
+                            daysCount: e.target.value,
+                          })
+                        }
+                        className="mt-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold">Days Label (Optional)</label>
+                      <Input
+                        placeholder="e.g. 2 Days"
+                        value={newCollegeWorkshop.daysLabel}
+                        onChange={(e) =>
+                          setNewCollegeWorkshop({
+                            ...newCollegeWorkshop,
+                            daysLabel: e.target.value,
+                          })
+                        }
+                        className="mt-1"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div>
+                    <label className="text-xs font-semibold">Members Who Are Going</label>
+                    <Input
+                      placeholder="e.g. Dr. Ananya Rao, Karthik (AI Lead), Madhu"
+                      value={newCollegeWorkshop.membersGoing}
+                      onChange={(e) =>
+                        setNewCollegeWorkshop({
+                          ...newCollegeWorkshop,
+                          membersGoing: e.target.value,
+                        })
+                      }
+                      className="mt-1"
+                    />
+                    {data.users.some((u) => u.role === "faculty" || u.role === "mentor") && (
+                      <div className="flex flex-wrap gap-1.5 mt-2">
+                        {data.users
+                          .filter((u) => u.role === "faculty" || u.role === "mentor")
+                          .slice(0, 8)
+                          .map((member) => (
+                            <button
+                              key={`cw-member-${member.id}`}
+                              type="button"
+                              onClick={() => {
+                                const current = newCollegeWorkshop.membersGoing.trim();
+                                const entry = `${member.full_name} (${member.role})`;
+                                if (current.includes(member.full_name)) return;
+                                setNewCollegeWorkshop({
+                                  ...newCollegeWorkshop,
+                                  membersGoing: current ? `${current}, ${entry}` : entry,
+                                });
+                              }}
+                              className="rounded-full border border-slate-200 dark:border-slate-700 px-2.5 py-0.5 text-[11px] font-medium hover:border-violet-500 hover:text-violet-600 cursor-pointer"
+                            >
+                              + {member.full_name}
+                            </button>
+                          ))}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label className="text-xs font-semibold">
+                        Host College / Venue (Optional)
+                      </label>
+                      <Input
+                        placeholder="e.g. Main Auditorium, VR Siddhartha / Online"
+                        value={newCollegeWorkshop.venueCollege}
+                        onChange={(e) =>
+                          setNewCollegeWorkshop({
+                            ...newCollegeWorkshop,
+                            venueCollege: e.target.value,
+                          })
+                        }
+                        className="mt-1"
+                      />
+                    </div>
+                    <div>
+                      <label className="text-xs font-semibold">
+                        WhatsApp Group Link (Shown after registration)
+                      </label>
+                      <Input
+                        placeholder="https://chat.whatsapp.com/..."
+                        value={newCollegeWorkshop.whatsappGroupLink}
+                        onChange={(e) =>
+                          setNewCollegeWorkshop({
+                            ...newCollegeWorkshop,
+                            whatsappGroupLink: e.target.value,
+                          })
+                        }
+                        className="mt-1"
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="text-xs font-semibold">College Workshop Schedule</label>
+                  <Textarea
+                    rows={3}
+                    placeholder="Day 1 (10:00 AM - 4:00 PM): Intro & Hands-on Build&#10;Day 2 (10:00 AM - 3:00 PM): Project Deployment & Assessment"
+                    value={newCollegeWorkshop.scheduleDetails}
+                    onChange={(e) =>
+                      setNewCollegeWorkshop({
+                        ...newCollegeWorkshop,
+                        scheduleDetails: e.target.value,
+                      })
+                    }
+                    className="mt-1"
+                  />
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={newCollegeWorkshop.isPublished}
+                      onChange={(e) =>
+                        setNewCollegeWorkshop({
+                          ...newCollegeWorkshop,
+                          isPublished: e.target.checked,
+                        })
+                      }
+                      className="h-4 w-4 rounded accent-violet-600"
+                    />
+                    Publish workshop immediately on public College Workshop page
+                  </label>
+
+                  <Button
+                    onClick={async () => {
+                      const ok = await runAction(
+                        "/api/admin/college-workshops",
+                        "POST",
+                        {
+                          ...newCollegeWorkshop,
+                          daysCount: Number(newCollegeWorkshop.daysCount || 1),
+                        },
+                        "College Workshop Scheduled"
+                      );
+                      if (ok) {
+                        setNewCollegeWorkshop({
+                          title: "",
+                          workshopDate: "",
+                          daysCount: "1",
+                          daysLabel: "",
+                          scheduleDetails: "",
+                          membersGoing: "",
+                          venueCollege: "",
+                          whatsappGroupLink: "",
+                          isPublished: true,
+                        });
+                      }
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Schedule College Workshop
+                  </Button>
+                </div>
+              </Card>
+
+              <Card className="p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <h3 className="font-bold text-lg">
+                      College Workshop Schedule &amp; Student Registrations
+                    </h3>
+                    <p className="text-xs text-slate-500">
+                      Publish/unpublish workshops, edit schedules &amp; members going, review verified
+                      students, and email completion certificates.
+                    </p>
+                  </div>
+                  <Badge variant="purple">
+                    {(data.collegeWorkshops || []).length} Workshop(s)
+                  </Badge>
+                </div>
+
+                {(data.collegeWorkshops || []).length === 0 ? (
+                  <EmptyState
+                    title="No college workshops scheduled"
+                    description="Schedule a college workshop above to publish it on the public College Workshop page."
+                  />
+                ) : (
+                  <div className="space-y-4">
+                    {(data.collegeWorkshops || []).map((cw) => {
+                      const regs = (data.collegeWorkshopRegistrations || []).filter(
+                        (r) => r.workshop_id === cw.id
+                      );
+                      const pendingCount = regs.filter((r) => !r.certificate_issued).length;
+                      const chosenType = collegeWorkshopCertType[cw.id] || "participation";
+                      const daysText =
+                        cw.days_label?.trim() ||
+                        `${cw.days_count || 1} ${Number(cw.days_count || 1) === 1 ? "Day" : "Days"}`;
+                      const isEditing = editingCollegeWorkshop?.id === cw.id;
+
+                      return (
+                        <div
+                          key={cw.id}
+                          className="rounded-xl border border-slate-200 dark:border-slate-800 p-4 space-y-3"
+                        >
+                          <div className="flex flex-wrap items-start justify-between gap-3">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Badge variant={cw.is_published ? "success" : "warning"}>
+                                  {cw.is_published ? "PUBLISHED" : "DRAFT (HIDDEN)"}
+                                </Badge>
+                                <Badge variant="cyan">{daysText}</Badge>
+                                <Badge variant={cw.status === "completed" ? "success" : "purple"}>
+                                  {cw.status.toUpperCase()}
+                                </Badge>
+                                <span className="text-xs text-slate-500 inline-flex items-center gap-1">
+                                  <Calendar className="h-3.5 w-3.5" />
+                                  {formatDate(cw.workshop_date)} &bull; {regs.length} student(s)
+                                </span>
+                              </div>
+                              <h4 className="font-bold text-base">{cw.title}</h4>
+                              {cw.venue_college && (
+                                <p className="text-xs text-slate-500">
+                                  Venue / College: {cw.venue_college}
+                                </p>
+                              )}
+                              {cw.members_going && (
+                                <p className="text-xs text-slate-600 dark:text-slate-300">
+                                  <strong>Members Going:</strong> {cw.members_going}
+                                </p>
+                              )}
+                              {cw.schedule_details && (
+                                <p className="text-xs text-slate-500 whitespace-pre-line">
+                                  <strong>Schedule:</strong> {cw.schedule_details}
+                                </p>
+                              )}
+                              {cw.whatsapp_group_link && (
+                                <a
+                                  href={cw.whatsapp_group_link}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400 hover:underline"
+                                >
+                                  <MessageCircle className="h-3.5 w-3.5" />
+                                  {cw.whatsapp_group_link}
+                                  <ExternalLink className="h-3 w-3" />
+                                </a>
+                              )}
+                            </div>
+
+                            <div className="flex flex-wrap items-center gap-2">
+                              <Button
+                                size="sm"
+                                variant={cw.is_published ? "outline" : "primary"}
+                                onClick={() =>
+                                  runAction(
+                                    "/api/admin/college-workshops",
+                                    "PATCH",
+                                    {
+                                      action: "toggle_publish",
+                                      workshopId: cw.id,
+                                      isPublished: !cw.is_published,
+                                    },
+                                    cw.is_published
+                                      ? "Workshop Unpublished"
+                                      : "Workshop Published"
+                                  )
+                                }
+                              >
+                                {cw.is_published ? "Unpublish" : "Publish Workshop"}
+                              </Button>
+
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                onClick={() =>
+                                  setEditingCollegeWorkshop(
+                                    isEditing
+                                      ? null
+                                      : {
+                                          id: cw.id,
+                                          title: cw.title,
+                                          workshopDate: String(cw.workshop_date).slice(0, 10),
+                                          daysCount: String(cw.days_count || 1),
+                                          daysLabel: cw.days_label || "",
+                                          scheduleDetails: cw.schedule_details || "",
+                                          membersGoing: cw.members_going || "",
+                                          venueCollege: cw.venue_college || "",
+                                          whatsappGroupLink: cw.whatsapp_group_link || "",
+                                        }
+                                  )
+                                }
+                              >
+                                {isEditing ? "Close Edit" : "Edit"}
+                              </Button>
+
+                              <Select
+                                value={cw.status}
+                                onChange={(e) =>
+                                  runAction(
+                                    "/api/admin/college-workshops",
+                                    "PATCH",
+                                    { workshopId: cw.id, status: e.target.value },
+                                    "Workshop Status Updated"
+                                  )
+                                }
+                                className="h-9 text-xs w-32"
+                              >
+                                <option value="upcoming">Upcoming</option>
+                                <option value="live">Live</option>
+                                <option value="completed">Completed</option>
+                                <option value="cancelled">Cancelled</option>
+                              </Select>
+
+                              <Select
+                                value={chosenType}
+                                onChange={(e) =>
+                                  setCollegeWorkshopCertType({
+                                    ...collegeWorkshopCertType,
+                                    [cw.id]: e.target.value as
+                                      | "participation"
+                                      | "appreciation"
+                                      | "completion",
+                                  })
+                                }
+                                className="h-9 text-xs w-44"
+                              >
+                                <option value="participation">Participation Certificate</option>
+                                <option value="appreciation">Appreciation Certificate</option>
+                                <option value="completion">Completion Certificate</option>
+                              </Select>
+
+                              <Button
+                                size="sm"
+                                variant="cyan"
+                                disabled={pendingCount === 0}
+                                onClick={() =>
+                                  runAction(
+                                    "/api/admin/college-workshops",
+                                    "PATCH",
+                                    {
+                                      action: "approve_all_certificates",
+                                      workshopId: cw.id,
+                                      certificateType: chosenType,
+                                    },
+                                    "College Workshop Certificates Issued & Emailed"
+                                  )
+                                }
+                              >
+                                <Award className="h-3.5 w-3.5" />
+                                Email All Certs ({pendingCount})
+                              </Button>
+
+                              <Button
+                                size="sm"
+                                variant="outline"
+                                className="border-rose-300 text-rose-600 hover:bg-rose-50 dark:border-rose-800 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                                onClick={() =>
+                                  setConfirmDeleteCollegeWorkshop({ id: cw.id, title: cw.title })
+                                }
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                                Delete
+                              </Button>
+                            </div>
+                          </div>
+
+                          {isEditing && editingCollegeWorkshop && (
+                            <div className="rounded-xl border border-violet-200 dark:border-violet-800 bg-violet-50/40 dark:bg-violet-950/20 p-4 space-y-3">
+                              <p className="text-xs font-bold text-violet-800 dark:text-violet-300">
+                                Edit College Workshop Details
+                              </p>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <Input
+                                  placeholder="Workshop Title"
+                                  value={editingCollegeWorkshop.title}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      title: e.target.value,
+                                    })
+                                  }
+                                />
+                                <Input
+                                  type="date"
+                                  value={editingCollegeWorkshop.workshopDate}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      workshopDate: e.target.value,
+                                    })
+                                  }
+                                />
+                                <Input
+                                  type="number"
+                                  min={1}
+                                  placeholder="Days"
+                                  value={editingCollegeWorkshop.daysCount}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      daysCount: e.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                                <Input
+                                  placeholder="Members Going"
+                                  value={editingCollegeWorkshop.membersGoing}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      membersGoing: e.target.value,
+                                    })
+                                  }
+                                />
+                                <Input
+                                  placeholder="Host College / Venue"
+                                  value={editingCollegeWorkshop.venueCollege}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      venueCollege: e.target.value,
+                                    })
+                                  }
+                                />
+                                <Input
+                                  placeholder="WhatsApp Group Link"
+                                  value={editingCollegeWorkshop.whatsappGroupLink}
+                                  onChange={(e) =>
+                                    setEditingCollegeWorkshop({
+                                      ...editingCollegeWorkshop,
+                                      whatsappGroupLink: e.target.value,
+                                    })
+                                  }
+                                />
+                              </div>
+                              <Textarea
+                                rows={2}
+                                placeholder="Workshop Schedule Details"
+                                value={editingCollegeWorkshop.scheduleDetails}
+                                onChange={(e) =>
+                                  setEditingCollegeWorkshop({
+                                    ...editingCollegeWorkshop,
+                                    scheduleDetails: e.target.value,
+                                  })
+                                }
+                              />
+                              <div className="flex justify-end gap-2">
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => setEditingCollegeWorkshop(null)}
+                                >
+                                  Cancel
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  onClick={async () => {
+                                    const ok = await runAction(
+                                      "/api/admin/college-workshops",
+                                      "PATCH",
+                                      {
+                                        action: "update",
+                                        workshopId: cw.id,
+                                        title: editingCollegeWorkshop.title,
+                                        workshopDate: editingCollegeWorkshop.workshopDate,
+                                        daysCount: Number(editingCollegeWorkshop.daysCount || 1),
+                                        daysLabel: editingCollegeWorkshop.daysLabel,
+                                        scheduleDetails: editingCollegeWorkshop.scheduleDetails,
+                                        membersGoing: editingCollegeWorkshop.membersGoing,
+                                        venueCollege: editingCollegeWorkshop.venueCollege,
+                                        whatsappGroupLink: editingCollegeWorkshop.whatsappGroupLink,
+                                      },
+                                      "College Workshop Updated"
+                                    );
+                                    if (ok) setEditingCollegeWorkshop(null);
+                                  }}
+                                >
+                                  Save Changes
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+
+                          {regs.length > 0 && (
+                            <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800">
+                              <p className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                                <Clock className="h-3.5 w-3.5" />
+                                Registered Students ({regs.length})
+                              </p>
+                              {regs.map((r) => (
+                                <div
+                                  key={r.id}
+                                  className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 rounded-lg bg-slate-50 dark:bg-slate-900/50 px-3 py-2 text-xs"
+                                >
+                                  <div>
+                                    <p className="font-bold">
+                                      {r.student_name}{" "}
+                                      <span className="font-mono font-normal text-slate-500">
+                                        ({r.student_email})
+                                      </span>
+                                      {r.otp_verified && (
+                                        <span className="ml-2 inline-block rounded-full bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 px-2 py-0.5 text-[10px] font-bold">
+                                          OTP Verified
+                                        </span>
+                                      )}
+                                    </p>
+                                    <p className="text-[11px] text-slate-500">
+                                      {r.college_name} &bull; Branch: {r.branch}
+                                    </p>
+                                  </div>
+                                  <div className="flex items-center gap-2 shrink-0">
+                                    {r.certificate_issued ? (
+                                      <Badge variant="success">
+                                        Issued: {r.certificate_code} (
+                                        {(r.certificate_type || "participation").toUpperCase()})
+                                      </Badge>
+                                    ) : (
+                                      <Button
+                                        size="sm"
+                                        variant="primary"
+                                        onClick={() =>
+                                          runAction(
+                                            "/api/admin/college-workshops",
+                                            "PATCH",
+                                            {
+                                              action: "approve_certificate",
+                                              registrationId: r.id,
+                                              certificateType: chosenType,
+                                            },
+                                            `Certificate Sent to ${r.student_email}`
+                                          )
+                                        }
+                                      >
+                                        Issue &amp; Email Cert
+                                      </Button>
+                                    )}
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </Card>
+            </div>
+          )}
+
           {/* PAYMENTS */}
           {tab === "payments" && (
             <Card className="overflow-x-auto">
@@ -2911,6 +3584,26 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
             "Workshop Deleted"
           );
           setConfirmDeleteWorkshop(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmDeleteCollegeWorkshop)}
+        title={`Delete college workshop "${confirmDeleteCollegeWorkshop?.title}"?`}
+        description="Permanently delete this college workshop and its pending student registrations? Existing issued certificates remain verifiable."
+        confirmLabel="Delete College Workshop"
+        onCancel={() => setConfirmDeleteCollegeWorkshop(null)}
+        onConfirm={async () => {
+          if (!confirmDeleteCollegeWorkshop) return;
+          await runAction(
+            `/api/admin/college-workshops?id=${encodeURIComponent(
+              confirmDeleteCollegeWorkshop.id
+            )}`,
+            "DELETE",
+            undefined,
+            "College Workshop Deleted"
+          );
+          setConfirmDeleteCollegeWorkshop(null);
         }}
       />
 

@@ -4,6 +4,7 @@ import { hashPassword, signSessionToken, verifyPassword, verifySessionToken } fr
 import { computeRazorpaySignature, verifyRazorpaySignature } from "@/lib/payments/razorpay";
 import {
   checkCourseCertificateEligibility,
+  issueCollegeWorkshopCertificate,
   issueWorkshopCertificate,
   renderCertificatePdfBuffer,
 } from "@/lib/certificates/generator";
@@ -749,5 +750,85 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     const w2Day22 = getModuleWeekWindowStatus({ enrolledAt, weekNumber: 2, now: day22 });
     expect(w2Day22.status).toBe("expired");
     expect(w2Day22.isLocked).toBe(true);
+  });
+
+  it("publishes college workshops, enforces Gmail OTP verification, and issues certificates", async () => {
+    const draftWs = await queryOne<{ id: string }>(
+      `INSERT INTO college_workshops (
+         title, slug, workshop_date, days_count, days_label, schedule_details,
+         members_going, whatsapp_group_link, is_published, status
+       ) VALUES (
+         'Draft Campus Cloud Lab', 'draft-campus-cloud-lab', '2026-12-20', 1, '1 Day',
+         '10 AM - 4 PM', 'Dr. Rao', 'https://chat.whatsapp.com/draftgroup', FALSE, 'upcoming'
+       ) RETURNING id`
+    );
+
+    const publishedWs = await queryOne<{ id: string; whatsapp_group_link: string }>(
+      `INSERT INTO college_workshops (
+         title, slug, workshop_date, days_count, days_label, schedule_details,
+         members_going, venue_college, whatsapp_group_link, is_published, status
+       ) VALUES (
+         'AI Agents 2-Day College Bootcamp', 'ai-agents-2-day-bootcamp', '2026-12-22', 2, '2 Days',
+         'Day 1: Foundations\nDay 2: Live Agent Build', 'Karthik, Madhu',
+         'VR Siddhartha Engineering College', 'https://chat.whatsapp.com/CollegeBootcampGroup',
+         TRUE, 'upcoming'
+       ) RETURNING id, whatsapp_group_link`
+    );
+
+    expect(draftWs?.id).toBeTruthy();
+    expect(publishedWs?.id).toBeTruthy();
+
+    // Public list must show only published workshops
+    const publicList = await query<{ id: string; title: string }>(
+      `SELECT id, title FROM college_workshops WHERE is_published = TRUE AND status <> 'cancelled'`
+    );
+    expect(publicList.rows.some((r) => r.id === publishedWs!.id)).toBe(true);
+    expect(publicList.rows.some((r) => r.id === draftWs!.id)).toBe(false);
+
+    // Gmail OTP verification under college_workshop scope
+    const studentEmail = "cw.student@gmail.com";
+    const otpIssued = await issueSignupOtp({
+      email: studentEmail,
+      fullName: "Sai Pranitha",
+      scope: "college_workshop",
+    });
+    expect(otpIssued.sent).toBe(true);
+    expect(otpIssued.devOtpPreview).toMatch(/^\d{6}$/);
+
+    // Cannot consume before verification
+    expect(await consumeVerifiedSignupOtp(studentEmail, "college_workshop")).toBe(false);
+
+    const verified = await verifySignupOtpCode({
+      email: studentEmail,
+      otp: otpIssued.devOtpPreview!,
+      scope: "college_workshop",
+    });
+    expect(verified.ok).toBe(true);
+    expect(await consumeVerifiedSignupOtp(studentEmail, "college_workshop")).toBe(true);
+
+    // Insert registration after OTP verification
+    const reg = await queryOne<{ id: string }>(
+      `INSERT INTO college_workshop_registrations (
+         workshop_id, student_name, student_email, college_name, branch, otp_verified
+       ) VALUES ($1, 'Sai Pranitha', $2, 'VR Siddhartha Engineering College', 'CSE (AI & ML)', TRUE)
+       RETURNING id`,
+      [publishedWs!.id, studentEmail]
+    );
+    expect(reg?.id).toBeTruthy();
+
+    // Admin issues completion/participation certificate to verified Gmail
+    const cert = await issueCollegeWorkshopCertificate({
+      registrationId: reg!.id,
+      certificateType: "participation",
+    });
+    expect(cert.certificate_code).toMatch(/^SKL-\d{4}-\d{5}$/);
+    expect(cert.status).toBe("valid");
+
+    const updatedReg = await queryOne<{ certificate_issued: boolean; certificate_code: string }>(
+      `SELECT certificate_issued, certificate_code FROM college_workshop_registrations WHERE id = $1`,
+      [reg!.id]
+    );
+    expect(updatedReg?.certificate_issued).toBe(true);
+    expect(updatedReg?.certificate_code).toBe(cert.certificate_code);
   });
 });

@@ -22,6 +22,7 @@ const navItems = [
   { label: "Courses", href: "/courses" },
   { label: "Internships", href: "/internships" },
   { label: "Workshops", href: "/workshops" },
+  { label: "College Workshop", href: "/college-workshop" },
   { label: "Mentors", href: "/mentors" },
   { label: "Achievements", href: "/#achievements" },
   { label: "Contact", href: "/contact" },
@@ -130,7 +131,7 @@ export function PublicNavbar() {
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "rounded-lg px-3 py-2 text-sm font-medium transition-colors",
+                  "rounded-lg px-2.5 py-2 text-sm font-medium whitespace-nowrap transition-colors",
                   active
                     ? "bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-cyan-300"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"

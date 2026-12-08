@@ -816,3 +816,168 @@ export async function issueWorkshopCertificate(params: {
 
   return inserted!;
 }
+
+/**
+ * Issues and emails a Participation / Appreciation / Completion certificate for a college workshop registration.
+ */
+export async function issueCollegeWorkshopCertificate(params: {
+  registrationId: string;
+  certificateType?: "participation" | "appreciation" | "completion";
+  issuedBy?: string | null;
+}) {
+  const reg = await queryOne<{
+    id: string;
+    workshop_id: string;
+    student_name: string;
+    student_email: string;
+    college_name: string;
+    branch: string;
+    certificate_issued: boolean;
+    certificate_code: string | null;
+    workshop_title: string;
+    workshop_date: string;
+    days_count: number;
+    days_label: string | null;
+  }>(
+    `SELECT r.id, r.workshop_id, r.student_name, r.student_email, r.college_name, r.branch,
+            r.certificate_issued, r.certificate_code,
+            w.title AS workshop_title, w.workshop_date::text, w.days_count, w.days_label
+     FROM college_workshop_registrations r
+     JOIN college_workshops w ON w.id = r.workshop_id
+     WHERE r.id = $1`,
+    [params.registrationId]
+  );
+
+  if (!reg) throw new Error("College workshop registration not found");
+
+  const recipientName = reg.student_name.trim();
+  const recipientEmail = reg.student_email.trim().toLowerCase();
+
+  if (reg.certificate_issued && reg.certificate_code) {
+    const existing = await queryOne<{
+      id: string;
+      certificate_code: string;
+      status: string;
+      pdf_url: string;
+      qr_verify_url: string;
+    }>(
+      `SELECT id, certificate_code, status, pdf_url, qr_verify_url
+       FROM certificates WHERE certificate_code = $1 LIMIT 1`,
+      [reg.certificate_code]
+    );
+    if (existing) return existing;
+  }
+
+  const certType = params.certificateType || "participation";
+  const certificateCode = await generateNextCertificateCode();
+  const verifyUrl = `${getAppUrl()}/verify/${certificateCode}`;
+  const today = new Date().toISOString().slice(0, 10);
+  const workshopDateOnly = String(reg.workshop_date).slice(0, 10) || today;
+  const daysText =
+    reg.days_label?.trim() ||
+    `${reg.days_count || 1} ${Number(reg.days_count || 1) === 1 ? "Day" : "Days"}`;
+  const durationText = `${daysText} College Workshop (${reg.branch} — ${reg.college_name})`;
+
+  const pdfBuffer = await renderCertificatePdfBuffer({
+    certificateCode,
+    recipientName,
+    programTitle: reg.workshop_title,
+    durationText,
+    completionDate: workshopDateOnly,
+    issueDate: today,
+    verifyUrl,
+    certificateType: certType,
+  });
+
+  const pdfUrl = await saveCertificatePdf(certificateCode, pdfBuffer);
+  const linkedUser = await queryOne<{ id: string }>(
+    `SELECT id FROM users WHERE LOWER(email) = $1 LIMIT 1`,
+    [recipientEmail]
+  );
+
+  const inserted = await queryOne<{
+    id: string;
+    certificate_code: string;
+    status: string;
+    pdf_url: string;
+    qr_verify_url: string;
+  }>(
+    `INSERT INTO certificates (
+       certificate_code, user_id, college_workshop_id, recipient_name, recipient_email,
+       certificate_type, program_title, duration_text, completion_date, issue_date,
+       pdf_url, qr_verify_url, status, issued_by
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, 'valid', $13)
+     RETURNING id, certificate_code, status, pdf_url, qr_verify_url`,
+    [
+      certificateCode,
+      linkedUser?.id ?? null,
+      reg.workshop_id,
+      recipientName,
+      recipientEmail,
+      certType,
+      reg.workshop_title,
+      durationText,
+      workshopDateOnly,
+      today,
+      pdfUrl,
+      verifyUrl,
+      params.issuedBy ?? null,
+    ]
+  );
+
+  await query(
+    `UPDATE college_workshop_registrations
+     SET certificate_issued = TRUE,
+         certificate_type = $1,
+         certificate_code = $2
+     WHERE id = $3`,
+    [certType, certificateCode, reg.id]
+  );
+
+  const label =
+    certType === "appreciation"
+      ? "Certificate of Appreciation"
+      : certType === "completion"
+        ? "Certificate of Completion"
+        : "Certificate of Participation";
+
+  await sendEmail({
+    to: recipientEmail,
+    subject: `Your Grindit Up ${label}: ${reg.workshop_title} (${certificateCode})`,
+    templateName: "college_workshop_certificate_issued",
+    text: `Congratulations ${recipientName}! Your ${label} (${certificateCode}) for ${reg.workshop_title} (${reg.college_name}, ${reg.branch}) has been attached. Verify at ${verifyUrl}`,
+    html: `
+      <h2>Congratulations, ${recipientName}!</h2>
+      <p>Your <strong>${label}</strong> for the <strong>${daysText}</strong> college workshop <strong>${reg.workshop_title}</strong> (${reg.branch}, ${reg.college_name}) has been issued by Grindit Up.</p>
+      <p><strong>Certificate ID:</strong> ${certificateCode}</p>
+      <p>Verify anytime: <a href="${verifyUrl}">${verifyUrl}</a></p>
+      <p>Your verified PDF certificate is attached to this email.</p>
+    `,
+    attachments: [
+      {
+        filename: `${certificateCode}.pdf`,
+        content: pdfBuffer,
+        contentType: "application/pdf",
+      },
+    ],
+    payload: {
+      certificateCode,
+      workshopTitle: reg.workshop_title,
+      collegeName: reg.college_name,
+      branch: reg.branch,
+      certificateType: certType,
+    },
+  });
+
+  if (linkedUser?.id) {
+    await createNotification({
+      userId: linkedUser.id,
+      title: `${label} Issued!`,
+      message: `Your certificate ${certificateCode} for college workshop "${reg.workshop_title}" has been sent to ${recipientEmail}.`,
+      type: "certificate",
+      linkUrl: `/verify/${certificateCode}`,
+    });
+  }
+
+  return inserted!;
+}
