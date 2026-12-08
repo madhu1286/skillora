@@ -129,13 +129,42 @@ export async function POST(req: NextRequest) {
          ON CONFLICT (user_id, course_id) DO UPDATE SET
            registration_data = EXCLUDED.registration_data,
            preferred_mentor_id = EXCLUDED.preferred_mentor_id,
-           assigned_mentor_id = COALESCE(enrollments.assigned_mentor_id, EXCLUDED.preferred_mentor_id),
+           assigned_mentor_id = COALESCE(EXCLUDED.preferred_mentor_id, enrollments.assigned_mentor_id),
            payment_id = EXCLUDED.payment_id,
            status = 'active',
            enrolled_at = COALESCE(enrollments.enrolled_at, NOW()),
            updated_at = NOW()`,
         [user.id, course.id, JSON.stringify(r), parsed.data.preferredMentorId ?? null, freePayment!.id]
       );
+
+      if (parsed.data.preferredMentorId) {
+        const mentor = await queryOne<{ user_id: string; email: string; display_name: string }>(
+          `SELECT m.user_id, u.email, m.display_name
+           FROM mentors m JOIN users u ON u.id = m.user_id
+           WHERE m.id = $1`,
+          [parsed.data.preferredMentorId]
+        );
+        if (mentor) {
+          await query(
+            `INSERT INTO mentor_assignments (student_id, mentor_id, course_id, assigned_by, status, notes)
+             VALUES ($1, $2, $3, $4, 'active', 'Selected during free course registration')`,
+            [user.id, parsed.data.preferredMentorId, course.id, user.id]
+          );
+          await createNotification({
+            userId: mentor.user_id,
+            title: "New Student Selected You as Mentor",
+            message: `${user.full_name} enrolled in ${course.title} and selected you as their mentor.`,
+            type: "info",
+            linkUrl: "/mentor",
+          });
+          await sendEmail({
+            to: mentor.email,
+            subject: `New Learner Assigned: ${user.full_name} (${course.title})`,
+            templateName: "mentor_assignment",
+            html: `<p>Hi ${mentor.display_name}, ${user.full_name} enrolled in ${course.title} and selected you as their mentor. Visit your Mentor Portal to track their progress.</p>`,
+          });
+        }
+      }
 
       await createNotification({
         userId: user.id,

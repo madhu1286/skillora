@@ -21,8 +21,9 @@ export async function POST(req: NextRequest) {
           `SELECT id FROM enrollments
            WHERE user_id = $1 AND course_id = $2
              AND (assigned_mentor_id = $3
-                  OR preferred_mentor_id = $3
-                  OR EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3))`,
+                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id = $3)
+                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id IS NULL
+                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3)))`,
           [studentId, courseId, mentor?.id ?? null]
         );
         if (!assigned) {
@@ -85,8 +86,9 @@ export async function POST(req: NextRequest) {
           `SELECT id FROM enrollments
            WHERE user_id = $1 AND course_id = $2
              AND (assigned_mentor_id = $3
-                  OR preferred_mentor_id = $3
-                  OR EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3))`,
+                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id = $3)
+                  OR (assigned_mentor_id IS NULL AND preferred_mentor_id IS NULL
+                      AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = enrollments.course_id AND cm.mentor_id = $3)))`,
           [sub.student_id, sub.course_id, mentor?.id ?? null]
         );
         if (!assigned) {

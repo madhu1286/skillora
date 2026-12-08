@@ -816,9 +816,9 @@ function RegistrationWizard() {
       {step === 3 && (
         <Card className="p-6 space-y-5">
           <div>
-            <h2 className="text-xl font-bold">Step 3: Select Your Preferred Mentor</h2>
+            <h2 className="text-xl font-bold">Step 3: Select Your Mentor</h2>
             <p className="text-xs text-slate-500 mt-1">
-              Final mentor assignment is confirmed by Admin based on capacity.
+              Your selected mentor will track your enrolled progress, modules, quizzes, and assignments in the Mentor Portal.
             </p>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -888,10 +888,10 @@ function RegistrationWizard() {
               <dd className="font-bold">{selectedCourse?.title}</dd>
             </div>
             <div className="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-3">
-              <dt className="text-xs text-slate-500">Preferred Mentor</dt>
+              <dt className="text-xs text-slate-500">Selected Mentor</dt>
               <dd className="font-bold flex items-center gap-1.5">
                 <UserCheck className="h-4 w-4 text-cyan-500" />
-                {selectedMentor?.display_name || "Auto-assign by Admin"}
+                {selectedMentor?.display_name || "Choose later in Student Portal"}
               </dd>
             </div>
           </dl>

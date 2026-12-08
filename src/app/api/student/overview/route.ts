@@ -149,7 +149,13 @@ export async function GET() {
          JOIN courses c ON c.id = cr.recommended_course_id
          WHERE c.status = 'approved' AND c.is_published = TRUE`
       ),
-      query(`SELECT id, display_name, specialization, availability_status FROM mentors`),
+      query(
+        `SELECT m.id, m.display_name, m.qualification, m.experience_years, m.specialization, m.availability_status
+         FROM mentors m
+         JOIN users u ON u.id = m.user_id
+         WHERE u.status = 'active'
+         ORDER BY m.display_name ASC`
+      ),
     ]);
 
     // Build smart recommendations preventing courses with unmet prerequisites

@@ -200,6 +200,8 @@ interface StudentData {
   mentors: Array<{
     id: string;
     display_name: string;
+    qualification?: string;
+    experience_years?: number;
     specialization: string;
     availability_status: string;
   }>;
@@ -212,6 +214,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [mentorSelectionMap, setMentorSelectionMap] = useState<Record<string, string>>({});
   const [ticketForm, setTicketForm] = useState({
     subject: "",
     category: "general",
@@ -392,7 +395,7 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                             </Badge>
                             <h4 className="font-bold text-base mt-1">{enr.title}</h4>
                             <p className="text-xs text-slate-500">
-                              Duration: {enr.duration} • Mentor: {enr.mentor_name || "Pending Assignment"}
+                              Duration: {enr.duration} • Mentor: {enr.mentor_name || "Select a mentor below"}
                             </p>
                           </div>
                           <Link href={`/student/courses/${enr.slug}`}>
@@ -486,8 +489,52 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                       <Badge variant="cyan">{Math.round(Number(enr.progress_percent))}%</Badge>
                     </div>
                     <p className="text-xs text-slate-500">
-                      Mentor: {enr.mentor_name || "Pending Admin Assignment"}
+                      Mentor: <strong>{enr.mentor_name || "Not Selected Yet"}</strong>
                     </p>
+                    {data.mentors.length > 0 && (
+                      <div className="flex items-center gap-2">
+                        <Select
+                          aria-label={`Select Mentor for ${enr.title}`}
+                          value={mentorSelectionMap[enr.id] ?? enr.mentor_id ?? ""}
+                          onChange={(e) =>
+                            setMentorSelectionMap((prev) => ({
+                              ...prev,
+                              [enr.id]: e.target.value,
+                            }))
+                          }
+                          className="h-9 text-xs flex-1"
+                        >
+                          <option value="">Select Mentor...</option>
+                          {data.mentors.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.display_name} — {m.specialization}
+                            </option>
+                          ))}
+                        </Select>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={
+                            !(mentorSelectionMap[enr.id] ?? enr.mentor_id) ||
+                            (mentorSelectionMap[enr.id] ?? enr.mentor_id) === enr.mentor_id
+                          }
+                          onClick={() => {
+                            const chosenMentorId = mentorSelectionMap[enr.id] ?? enr.mentor_id;
+                            if (!chosenMentorId) return;
+                            studentAction(
+                              {
+                                action: "select_mentor",
+                                enrollmentId: enr.id,
+                                mentorId: chosenMentorId,
+                              },
+                              "Mentor Updated"
+                            );
+                          }}
+                        >
+                          {enr.mentor_id ? "Change Mentor" : "Select Mentor"}
+                        </Button>
+                      </div>
+                    )}
                     <Link href={`/student/courses/${enr.slug}`}>
                       <Button className="w-full">
                         {Number(enr.progress_percent) > 0

@@ -40,7 +40,7 @@ export async function POST(req: NextRequest) {
           title: "Assignment Submitted",
           message: `${user.full_name} submitted an assignment for review.`,
           type: "info",
-          linkUrl: "/faculty",
+          linkUrl: "/mentor",
         });
       }
 
@@ -59,6 +59,87 @@ export async function POST(req: NextRequest) {
           ? "Assignment submitted! All course requirements complete."
           : "Assignment submitted!",
         eligibility,
+      });
+    }
+
+    if (action === "select_mentor") {
+      const { enrollmentId, mentorId } = body;
+      if (!enrollmentId || !mentorId) {
+        return NextResponse.json(
+          { error: "Enrollment and mentor selection are required." },
+          { status: 400 }
+        );
+      }
+
+      const enr = await queryOne<{
+        id: string;
+        course_id: string;
+        course_title: string;
+      }>(
+        `SELECT e.id, e.course_id, c.title AS course_title
+         FROM enrollments e
+         JOIN courses c ON c.id = e.course_id
+         WHERE e.id = $1 AND e.user_id = $2 AND e.status IN ('active', 'completed')`,
+        [enrollmentId, user.id]
+      );
+      if (!enr) {
+        return NextResponse.json({ error: "Enrollment not found" }, { status: 404 });
+      }
+
+      const mentor = await queryOne<{
+        id: string;
+        user_id: string;
+        display_name: string;
+        email: string;
+      }>(
+        `SELECT m.id, m.user_id, m.display_name, u.email
+         FROM mentors m
+         JOIN users u ON u.id = m.user_id
+         WHERE m.id = $1 AND u.status = 'active'`,
+        [mentorId]
+      );
+      if (!mentor) {
+        return NextResponse.json({ error: "Selected mentor not found or inactive" }, { status: 404 });
+      }
+
+      await query(
+        `UPDATE enrollments
+         SET preferred_mentor_id = $1,
+             assigned_mentor_id = $1,
+             updated_at = NOW()
+         WHERE id = $2 AND user_id = $3`,
+        [mentor.id, enr.id, user.id]
+      );
+
+      await query(
+        `UPDATE mentor_assignments
+         SET status = 'reassigned'
+         WHERE student_id = $1 AND course_id = $2 AND status = 'active'`,
+        [user.id, enr.course_id]
+      );
+      await query(
+        `INSERT INTO mentor_assignments (student_id, mentor_id, course_id, assigned_by, status, notes)
+         VALUES ($1, $2, $3, $4, 'active', 'Selected by student in Student Learning Portal')`,
+        [user.id, mentor.id, enr.course_id, user.id]
+      );
+
+      await createNotification({
+        userId: mentor.user_id,
+        title: "New Student Selected You as Mentor",
+        message: `${user.full_name} selected you as their mentor for ${enr.course_title}.`,
+        type: "info",
+        linkUrl: "/mentor",
+      });
+
+      await sendEmail({
+        to: mentor.email,
+        subject: `New Learner Tracking: ${user.full_name} (${enr.course_title})`,
+        templateName: "mentor_assignment",
+        html: `<p>Hi ${mentor.display_name},</p><p><strong>${user.full_name}</strong> (${user.email}) selected you as their mentor for <strong>${enr.course_title}</strong>.</p><p>Open your Mentor Portal to track their modules, quizzes, and assignments.</p>`,
+      });
+
+      return NextResponse.json({
+        message: `Mentor ${mentor.display_name} selected for ${enr.course_title}.`,
       });
     }
 

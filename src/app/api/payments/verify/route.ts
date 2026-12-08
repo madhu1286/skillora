@@ -192,7 +192,7 @@ export async function POST(req: NextRequest) {
           title: "New Student Assigned",
           message: `${user.full_name} selected you as mentor for ${course?.title}.`,
           type: "info",
-          linkUrl: "/faculty",
+          linkUrl: "/mentor",
         });
         await sendEmail({
           to: mentor.email,

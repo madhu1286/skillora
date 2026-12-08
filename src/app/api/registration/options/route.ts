@@ -31,21 +31,15 @@ export async function GET(req: NextRequest) {
     const mRes = await query(
       `SELECT m.id, m.display_name, m.photo_url, m.qualification, m.experience_years,
               m.specialization, m.availability_status, m.max_capacity, m.active_students_count, m.rating
-       FROM course_mentors cm
-       JOIN mentors m ON m.id = cm.mentor_id
-       WHERE cm.course_id = $1`,
+       FROM mentors m
+       JOIN users u ON u.id = m.user_id
+       WHERE u.status = 'active'
+       ORDER BY EXISTS (
+         SELECT 1 FROM course_mentors cm WHERE cm.course_id = $1 AND cm.mentor_id = m.id
+       ) DESC, m.display_name ASC`,
       [selected.id]
     );
     mentors = mRes.rows;
-
-    if (mentors.length === 0) {
-      const allM = await query(
-        `SELECT id, display_name, photo_url, qualification, experience_years,
-                specialization, availability_status, max_capacity, active_students_count, rating
-         FROM mentors`
-      );
-      mentors = allM.rows;
-    }
 
     const prereqRes = await query<{ id: string; title: string; slug: string }>(
       `SELECT c.id, c.title, c.slug

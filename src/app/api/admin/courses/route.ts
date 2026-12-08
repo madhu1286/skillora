@@ -271,7 +271,7 @@ export async function PATCH(req: NextRequest) {
           title: "Batch Completion Report Sent",
           message: `Final certificate report for ${course?.title} (${certsRes.rows.length} certificates) has been emailed.`,
           type: "info",
-          linkUrl: "/faculty",
+          linkUrl: "/mentor",
         });
       }
       await query(

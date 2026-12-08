@@ -13,7 +13,7 @@ import type { UserRole, UserStatus } from "@/types";
 const loginSchema = z.object({
   email: z.string().email(),
   password: z.string().min(6),
-  loginPortal: z.enum(["student", "admin", "faculty_mentor"]).optional(),
+  loginPortal: z.enum(["student", "admin", "faculty", "mentor", "faculty_mentor"]).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -86,12 +86,19 @@ export async function POST(req: NextRequest) {
 
     // Enforce selected login portal section when specified
     const portal = parsed.data.loginPortal;
+    const roleTabName =
+      user.role === "admin"
+        ? "Admin Login"
+        : user.role === "mentor"
+        ? "Mentor Login"
+        : user.role === "faculty" || user.role === "staff"
+        ? "Faculty Login"
+        : "Student Login";
+
     if (portal === "student" && user.role !== "student") {
       return NextResponse.json(
         {
-          error: `This account has role "${user.role}". Please use the ${
-            user.role === "admin" ? "Admin Login" : "Faculty / Mentor Login"
-          } tab.`,
+          error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
         },
         { status: 403 }
       );
@@ -99,7 +106,23 @@ export async function POST(req: NextRequest) {
     if (portal === "admin" && user.role !== "admin") {
       return NextResponse.json(
         {
-          error: `This account has role "${user.role}" and cannot sign in through the Admin Login tab.`,
+          error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
+        },
+        { status: 403 }
+      );
+    }
+    if (portal === "faculty" && !["faculty", "staff"].includes(user.role)) {
+      return NextResponse.json(
+        {
+          error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
+        },
+        { status: 403 }
+      );
+    }
+    if (portal === "mentor" && user.role !== "mentor") {
+      return NextResponse.json(
+        {
+          error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
         },
         { status: 403 }
       );
@@ -110,9 +133,7 @@ export async function POST(req: NextRequest) {
     ) {
       return NextResponse.json(
         {
-          error: `This account has role "${user.role}". Please use the ${
-            user.role === "admin" ? "Admin Login" : "Student Login"
-          } tab.`,
+          error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
         },
         { status: 403 }
       );

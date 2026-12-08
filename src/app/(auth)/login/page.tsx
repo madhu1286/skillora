@@ -31,7 +31,7 @@ const schema = z.object({
 });
 
 type FormValues = z.infer<typeof schema>;
-type PortalTab = "student" | "faculty_mentor" | "admin";
+type PortalTab = "student" | "faculty" | "mentor" | "admin";
 
 const PORTAL_TABS: Array<{
   id: PortalTab;
@@ -42,13 +42,19 @@ const PORTAL_TABS: Array<{
   {
     id: "student",
     label: "Student",
-    subtitle: "Sign in to courses, internships & certificates",
+    subtitle: "Sign in to courses, internships & select your mentor",
     icon: <GraduationCap className="h-4 w-4" />,
   },
   {
-    id: "faculty_mentor",
-    label: "Faculty / Mentor",
-    subtitle: "Teach programs or observe student progress (Admin-verified)",
+    id: "faculty",
+    label: "Faculty",
+    subtitle: "Manage skill courses, modules, internships & workshops",
+    icon: <UserCheck className="h-4 w-4" />,
+  },
+  {
+    id: "mentor",
+    label: "Mentor",
+    subtitle: "Track enrolled learners, modules & assignments",
     icon: <UserCheck className="h-4 w-4" />,
   },
   {
@@ -69,8 +75,10 @@ function LoginContent() {
   const nextParam = params.get("next") || "";
   const initialTab: PortalTab = nextParam.startsWith("/admin")
     ? "admin"
-    : nextParam.startsWith("/faculty") || nextParam.startsWith("/mentor")
-    ? "faculty_mentor"
+    : nextParam.startsWith("/faculty")
+    ? "faculty"
+    : nextParam.startsWith("/mentor")
+    ? "mentor"
     : "student";
   const [portalTab, setPortalTab] = useState<PortalTab>(initialTab);
 
@@ -87,9 +95,11 @@ function LoginContent() {
     const target =
       portalTab === "admin"
         ? "/admin"
-        : portalTab === "student"
-        ? "/student"
-        : "/faculty";
+        : portalTab === "faculty"
+        ? "/faculty"
+        : portalTab === "mentor"
+        ? "/mentor"
+        : "/student";
     router.prefetch(nextParam || target);
   }, [portalTab, nextParam, router]);
 
@@ -187,8 +197,8 @@ function LoginContent() {
             </div>
           )}
 
-          {/* 3-Portal Switcher: Student, Faculty/Mentor, Admin */}
-          <div className="grid grid-cols-3 gap-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 p-1.5">
+          {/* 4-Portal Switcher: Student, Faculty, Mentor, Admin */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 rounded-2xl bg-slate-100 dark:bg-slate-800/80 p-1.5">
             {PORTAL_TABS.map((tab) => {
               const active = portalTab === tab.id;
               return (
@@ -270,8 +280,10 @@ function LoginContent() {
               </p>
               <Link
                 href={
-                  portalTab === "faculty_mentor"
+                  portalTab === "faculty"
                     ? "/register?type=faculty"
+                    : portalTab === "mentor"
+                    ? "/register?type=mentor"
                     : "/register?type=student"
                 }
               >

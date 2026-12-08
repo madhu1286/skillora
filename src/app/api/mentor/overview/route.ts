@@ -34,7 +34,9 @@ export async function GET() {
 
     const mentorId = mentor?.id;
     const scopeCondition = mentorId
-      ? `(e.assigned_mentor_id = $1 OR e.preferred_mentor_id = $1 OR EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = e.course_id AND cm.mentor_id = $1))`
+      ? `(e.assigned_mentor_id = $1
+          OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id = $1)
+          OR (e.assigned_mentor_id IS NULL AND e.preferred_mentor_id IS NULL AND EXISTS (SELECT 1 FROM course_mentors cm WHERE cm.course_id = e.course_id AND cm.mentor_id = $1)))`
       : `TRUE`;
     const params = mentorId ? [mentorId] : [];
 
@@ -55,12 +57,29 @@ export async function GET() {
         course_title: string;
         progress_percent: string;
         enrollment_status: string;
+        enrolled_at: string | null;
+        college_name: string | null;
+        roll_number: string | null;
+        place: string | null;
+        state: string | null;
+        academic_year: string | null;
+        current_semester: string | null;
+        skill_points: number | null;
+        learning_streak: number | null;
+        certificate_code: string | null;
         lessons_completed: number;
         total_lessons: number;
       }>(
         `SELECT e.id AS enrollment_id, e.user_id AS student_id, e.course_id,
                 u.full_name AS student_name, u.email AS student_email, u.phone AS student_phone,
-                c.course_code, c.title AS course_title, e.progress_percent::text, e.status AS enrollment_status,
+                c.course_code, c.title AS course_title, e.progress_percent::text,
+                e.status AS enrollment_status, e.enrolled_at::text,
+                sp.college_name, sp.roll_number, sp.place, sp.state,
+                sp.academic_year, sp.current_semester, sp.skill_points, sp.learning_streak,
+                (SELECT cert.certificate_code
+                 FROM certificates cert
+                 WHERE cert.user_id = e.user_id AND cert.course_id = e.course_id AND cert.status = 'valid'
+                 ORDER BY cert.issue_date DESC, cert.created_at DESC LIMIT 1) AS certificate_code,
                 (SELECT COUNT(*)::int FROM lesson_progress lp
                  WHERE lp.user_id = e.user_id AND lp.course_id = e.course_id AND lp.completed = TRUE) AS lessons_completed,
                 (SELECT COUNT(*)::int FROM lessons l
@@ -69,8 +88,9 @@ export async function GET() {
          FROM enrollments e
          JOIN users u ON u.id = e.user_id
          JOIN courses c ON c.id = e.course_id
-         WHERE ${scopeCondition}
-         ORDER BY e.progress_percent ASC, u.full_name ASC`,
+         LEFT JOIN student_profiles sp ON sp.user_id = u.id
+         WHERE e.status IN ('active', 'completed') AND ${scopeCondition}
+         ORDER BY e.enrolled_at DESC NULLS LAST, u.full_name ASC`,
         params
       ),
       query<{
@@ -102,7 +122,7 @@ export async function GET() {
          JOIN courses c ON c.id = e.course_id
          JOIN assignments a ON a.course_id = e.course_id
          LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = e.user_id
-         WHERE ${scopeCondition}
+         WHERE e.status IN ('active', 'completed') AND ${scopeCondition}
          ORDER BY CASE COALESCE(s.status, 'pending')
                     WHEN 'pending' THEN 1
                     WHEN 'resubmission_required' THEN 2
@@ -149,8 +169,13 @@ export async function GET() {
         ...st,
         modules_completed: tracking?.modules_completed ?? 0,
         total_modules: tracking?.total_modules ?? 0,
+        lessons_completed: tracking?.lessons_completed ?? st.lessons_completed ?? 0,
+        total_lessons: tracking?.total_lessons ?? st.total_lessons ?? 0,
         quizzes_passed: tracking?.quizzes_passed ?? 0,
         total_quizzes: tracking?.total_quizzes ?? 0,
+        assignments_submitted: tracking?.assignments_submitted ?? 0,
+        assignments_approved: tracking?.assignments_approved ?? 0,
+        total_assignments: tracking?.total_assignments ?? 0,
         final_exam_passed: tracking?.final_exam_passed ?? false,
         final_exam_score: tracking?.final_exam_score ?? null,
         module_breakdown: tracking?.module_breakdown ?? [],
