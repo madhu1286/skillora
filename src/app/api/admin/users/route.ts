@@ -98,6 +98,19 @@ export async function POST(req: NextRequest) {
           parsed.data.specialization || "Courses, Internships & Workshops",
         ]
       );
+      await query(
+        `INSERT INTO mentors (user_id, display_name, photo_url, qualification, experience_years, specialization)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [
+          uid,
+          parsed.data.fullName,
+          avatar,
+          parsed.data.qualification || "College Faculty & Mentor",
+          parsed.data.experienceYears ?? 5,
+          parsed.data.specialization || "Courses, Internships & Mentorship",
+        ]
+      );
     } else if (parsed.data.role === "mentor") {
       await query(
         `INSERT INTO mentors (user_id, display_name, photo_url, qualification, experience_years, specialization)
@@ -186,17 +199,23 @@ export async function PATCH(req: NextRequest) {
       });
     }
 
-    if (role === "mentor") {
-      const u = await queryOne<{ full_name: string; avatar_url: string | null }>(
-        `SELECT full_name, avatar_url FROM users WHERE id = $1`,
+    if (role === "mentor" || role === "faculty" || (prev?.role === "faculty" && status === "active")) {
+      const u = await queryOne<{ full_name: string; avatar_url: string | null; role: string }>(
+        `SELECT full_name, avatar_url, role FROM users WHERE id = $1`,
         [userId]
       );
       if (u) {
         await query(
           `INSERT INTO mentors (user_id, display_name, photo_url, qualification, specialization)
-           VALUES ($1, $2, $3, 'Student Mentor', 'Progress & Assignment Tracking')
+           VALUES ($1, $2, $3, $4, $5)
            ON CONFLICT (user_id) DO NOTHING`,
-          [userId, u.full_name, u.avatar_url]
+          [
+            userId,
+            u.full_name,
+            u.avatar_url,
+            u.role === "faculty" ? "College Faculty & Mentor" : "Student Mentor",
+            "Progress & Assignment Tracking",
+          ]
         );
       }
     }

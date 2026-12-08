@@ -4,6 +4,7 @@ import { AuthError, requireRole } from "@/lib/auth/session";
 import { createNotification, sendEmail } from "@/lib/notifications";
 import { logAudit } from "@/lib/audit";
 import { revalidatePublicPages } from "@/lib/cache";
+import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,21 +101,85 @@ export async function POST(req: NextRequest) {
       if (!courseId) {
         return NextResponse.json({ error: "courseId is required" }, { status: 400 });
       }
-      await query(`DELETE FROM course_mentors WHERE course_id = $1`, [courseId]);
+      const course = await queryOne<{ id: string; title: string }>(
+        `SELECT id, title FROM courses WHERE id = $1`,
+        [courseId]
+      );
+      if (!course) {
+        return NextResponse.json({ error: "Course not found" }, { status: 404 });
+      }
+
       if (mentorId) {
+        const availability = await assertMentorAvailableForCourse(mentorId, courseId);
+        if (!availability.allowed) {
+          return NextResponse.json({ error: availability.reason }, { status: 409 });
+        }
+
+        const mentor = await queryOne<{
+          id: string;
+          user_id: string;
+          display_name: string;
+          email: string;
+        }>(
+          `SELECT m.id, m.user_id, m.display_name, u.email
+           FROM mentors m
+           JOIN users u ON u.id = m.user_id
+           WHERE m.id = $1 AND u.status = 'active'`,
+          [mentorId]
+        );
+        if (!mentor) {
+          return NextResponse.json({ error: "Mentor not found or inactive" }, { status: 404 });
+        }
+
+        await query(`DELETE FROM course_mentors WHERE course_id = $1`, [courseId]);
         await query(
           `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
           [courseId, mentorId]
         );
         await query(
           `UPDATE enrollments
-           SET assigned_mentor_id = COALESCE(assigned_mentor_id, $1), updated_at = NOW()
+           SET assigned_mentor_id = $1, preferred_mentor_id = $1, updated_at = NOW()
            WHERE course_id = $2`,
           [mentorId, courseId]
         );
+
+        await createNotification({
+          userId: mentor.user_id,
+          title: "Course Mentor Assignment Updated",
+          message: `Admin assigned you as the dedicated mentor for ${course.title}. Track enrolled learners in Mentor Portal.`,
+          type: "info",
+          linkUrl: "/mentor",
+        });
+
+        await sendEmail({
+          to: mentor.email,
+          subject: `Course Mentor Assignment: ${course.title}`,
+          templateName: "mentor_assignment",
+          html: `<p>Hi ${mentor.display_name},</p><p>You have been assigned as the dedicated mentor for <strong>${course.title}</strong>. Open your Mentor Portal to view enrolled students and completion statistics.</p>`,
+        });
+
+        await logAudit({
+          actorId: admin.id,
+          actorRole: admin.role,
+          action: "COURSE_MENTOR_CHANGED",
+          entityType: "course",
+          entityId: courseId,
+          details: { course: course.title, mentor: mentor.display_name },
+        });
+
+        revalidatePublicPages();
+        return NextResponse.json({ message: `Course mentor set to ${mentor.display_name}` });
       }
+
+      await query(`DELETE FROM course_mentors WHERE course_id = $1`, [courseId]);
+      await query(
+        `UPDATE enrollments
+         SET assigned_mentor_id = NULL, preferred_mentor_id = NULL, updated_at = NOW()
+         WHERE course_id = $1`,
+        [courseId]
+      );
       revalidatePublicPages();
-      return NextResponse.json({ message: mentorId ? "Course mentor assigned" : "Course mentor cleared" });
+      return NextResponse.json({ message: "Course mentor cleared and released" });
     }
 
     if (action === "set_availability") {

@@ -6,6 +6,7 @@ import { logAudit } from "@/lib/audit";
 import { sendEmail, createNotification } from "@/lib/notifications";
 import { slugify } from "@/lib/utils";
 import { revalidatePublicPages } from "@/lib/cache";
+import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
 import {
   curriculumPayloadSchema,
   saveCourseCurriculum,
@@ -43,6 +44,12 @@ export async function POST(req: NextRequest) {
     }
 
     const d = parsed.data;
+    if (d.mentorId) {
+      const check = await assertMentorAvailableForCourse(d.mentorId, "__new_course__");
+      if (!check.allowed) {
+        return NextResponse.json({ error: check.reason }, { status: 409 });
+      }
+    }
     const slug = `${slugify(d.title)}-${Date.now().toString(36).slice(-4)}`;
     const moduleCount = Math.max(d.moduleCount ?? 0, d.modules.length);
     const row = await queryOne<{ id: string }>(

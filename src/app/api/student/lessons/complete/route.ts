@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
+import {
+  checkCourseCertificateEligibility,
+  issueCourseCertificate,
+} from "@/lib/certificates/generator";
 
 export async function POST(req: NextRequest) {
   try {
@@ -46,7 +50,28 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ progressPercent: progress, lessonsCompleted: done, totalLessons: total });
+    const eligibility = await checkCourseCertificateEligibility(user.id, courseId);
+    let issuedCertificate = null;
+    if (eligibility.eligible) {
+      await query(
+        `UPDATE enrollments
+         SET status = 'completed', completed_at = COALESCE(completed_at, NOW()), updated_at = NOW()
+         WHERE user_id = $1 AND course_id = $2`,
+        [user.id, courseId]
+      );
+      issuedCertificate = await issueCourseCertificate({
+        userId: user.id,
+        courseId,
+      });
+    }
+
+    return NextResponse.json({
+      progressPercent: progress,
+      lessonsCompleted: done,
+      totalLessons: total,
+      eligibility,
+      issuedCertificate,
+    });
   } catch (err) {
     if (err instanceof AuthError) {
       return NextResponse.json({ error: err.message }, { status: err.status });

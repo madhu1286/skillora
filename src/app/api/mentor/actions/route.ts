@@ -5,7 +5,7 @@ import { createNotification, sendEmail } from "@/lib/notifications";
 
 export async function POST(req: NextRequest) {
   try {
-    const user = await requireRole(["mentor", "admin"]);
+    const user = await requireRole(["mentor", "faculty", "staff", "admin"]);
     const body = await req.json();
     const { action } = body;
 
@@ -16,7 +16,7 @@ export async function POST(req: NextRequest) {
 
     if (action === "send_reminder") {
       const { studentId, courseId, message, assignmentTitle } = body;
-      if (user.role === "mentor") {
+      if (["mentor", "faculty", "staff"].includes(user.role)) {
         const assigned = await queryOne<{ id: string }>(
           `SELECT id FROM enrollments
            WHERE user_id = $1 AND course_id = $2
@@ -81,7 +81,7 @@ export async function POST(req: NextRequest) {
       );
       if (!sub) return NextResponse.json({ error: "Submission not found" }, { status: 404 });
 
-      if (user.role === "mentor") {
+      if (["mentor", "faculty", "staff"].includes(user.role)) {
         const assigned = await queryOne<{ id: string }>(
           `SELECT id FROM enrollments
            WHERE user_id = $1 AND course_id = $2

@@ -7,6 +7,7 @@ import { query, queryOne } from "@/lib/db";
 import { getSupabaseAdminClient } from "@/lib/supabase";
 import { getAppUrl } from "@/lib/utils";
 import { createNotification, sendEmail } from "@/lib/notifications";
+import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
 
 const CERT_STORAGE_DIR =
   process.env.VERCEL === "1"
@@ -278,6 +279,10 @@ export interface EligibilityResult {
   eligible: boolean;
   reasons: string[];
   details: {
+    isFreeCourse?: boolean;
+    modulesCompleted?: number;
+    totalModules?: number;
+    requiredModules?: number;
     lessonsCompleted: number;
     totalLessons: number;
     examsPassed: number;
@@ -307,62 +312,64 @@ export async function checkCourseCertificateEligibility(
     reasons.push("Active enrollment in this course is required.");
   }
 
-  const lessonStats = await queryOne<{ total: string; done: string }>(
-    `SELECT
-       COUNT(l.id)::text AS total,
-       COUNT(CASE WHEN lp.completed = TRUE THEN 1 END)::text AS done
-     FROM course_modules m
-     JOIN lessons l ON l.module_id = m.id
-     LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = $1
-     WHERE m.course_id = $2`,
-    [userId, courseId]
+  const courseRow = await queryOne<{
+    fee_amount: string;
+    camera_verification_required: boolean;
+  }>(
+    `SELECT fee_amount::text, camera_verification_required FROM courses WHERE id = $1`,
+    [courseId]
   );
+  const isFreeCourse = parseFloat(courseRow?.fee_amount || "0") <= 0;
+
+  const [lessonStats, examStats, assignStats, tracking] = await Promise.all([
+    queryOne<{ total: string; done: string }>(
+      `SELECT
+         COUNT(l.id)::text AS total,
+         COUNT(CASE WHEN lp.completed = TRUE THEN 1 END)::text AS done
+       FROM course_modules m
+       JOIN lessons l ON l.module_id = m.id
+       LEFT JOIN lesson_progress lp ON lp.lesson_id = l.id AND lp.user_id = $1
+       WHERE m.course_id = $2`,
+      [userId, courseId]
+    ),
+    queryOne<{ total: string; passed: string }>(
+      `SELECT
+         COUNT(e.id)::text AS total,
+         COUNT(DISTINCT CASE WHEN qa.passed = TRUE THEN e.id END)::text AS passed
+       FROM main_examinations e
+       LEFT JOIN quiz_attempts qa ON qa.exam_id = e.id AND qa.user_id = $1 AND qa.passed = TRUE
+       WHERE e.course_id = $2`,
+      [userId, courseId]
+    ),
+    queryOne<{
+      total: string;
+      approved: string;
+      total_module: string;
+      attempted_module: string;
+      total_final: string;
+      completed_final: string;
+    }>(
+      `SELECT
+         COUNT(a.id)::text AS total,
+         COUNT(CASE WHEN s.status = 'approved' THEN 1 END)::text AS approved,
+         COUNT(CASE WHEN a.module_id IS NOT NULL THEN 1 END)::text AS total_module,
+         COUNT(CASE WHEN a.module_id IS NOT NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS attempted_module,
+         COUNT(CASE WHEN a.module_id IS NULL THEN 1 END)::text AS total_final,
+         COUNT(CASE WHEN a.module_id IS NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS completed_final
+       FROM assignments a
+       LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = $1
+       WHERE a.course_id = $2`,
+      [userId, courseId]
+    ),
+    computeCourseProgressTracking({
+      enrollments: [{ studentId: userId, courseId }],
+    }),
+  ]);
 
   const totalLessons = parseInt(lessonStats?.total || "0", 10);
   const lessonsCompleted = parseInt(lessonStats?.done || "0", 10);
-  if (totalLessons > 0 && lessonsCompleted < totalLessons) {
-    reasons.push(`Complete all lessons (${lessonsCompleted}/${totalLessons} done).`);
-  }
-
-  const examStats = await queryOne<{ total: string; passed: string }>(
-    `SELECT
-       COUNT(e.id)::text AS total,
-       COUNT(DISTINCT CASE WHEN qa.passed = TRUE THEN e.id END)::text AS passed
-     FROM main_examinations e
-     LEFT JOIN quiz_attempts qa ON qa.exam_id = e.id AND qa.user_id = $1 AND qa.passed = TRUE
-     WHERE e.course_id = $2`,
-    [userId, courseId]
-  );
-
   const totalExams = parseInt(examStats?.total || "0", 10);
   const examsPassed = parseInt(examStats?.passed || "0", 10);
-  if (totalExams > 0 && examsPassed < totalExams) {
-    reasons.push(
-      `Pass all module quizzes and final assignment quiz (>= 75% marks required: ${examsPassed}/${totalExams} passed).`
-    );
-  }
-
-  const assignStats = await queryOne<{
-    total: string;
-    approved: string;
-    total_module: string;
-    attempted_module: string;
-    total_final: string;
-    completed_final: string;
-  }>(
-    `SELECT
-       COUNT(a.id)::text AS total,
-       COUNT(CASE WHEN s.status = 'approved' THEN 1 END)::text AS approved,
-       COUNT(CASE WHEN a.module_id IS NOT NULL THEN 1 END)::text AS total_module,
-       COUNT(CASE WHEN a.module_id IS NOT NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS attempted_module,
-       COUNT(CASE WHEN a.module_id IS NULL THEN 1 END)::text AS total_final,
-       COUNT(CASE WHEN a.module_id IS NULL AND s.id IS NOT NULL AND s.status <> 'rejected' THEN 1 END)::text AS completed_final
-     FROM assignments a
-     LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.student_id = $1
-     WHERE a.course_id = $2`,
-    [userId, courseId]
-  );
-
   const totalAssignments = parseInt(assignStats?.total || "0", 10);
   const assignmentsApproved = parseInt(assignStats?.approved || "0", 10);
   const totalModuleAssignments = parseInt(assignStats?.total_module || "0", 10);
@@ -371,36 +378,69 @@ export async function checkCourseCertificateEligibility(
   const totalFinalAssignments = parseInt(assignStats?.total_final || "0", 10);
   const finalAssignmentsCompleted = parseInt(assignStats?.completed_final || "0", 10);
 
-  if (totalModuleAssignments > 0 && moduleAssignmentsAttempted < totalModuleAssignments) {
-    reasons.push(
-      `Write the written practice assignment after completing each module (${moduleAssignmentsAttempted}/${totalModuleAssignments} submitted; no minimum marks required).`
-    );
-  }
-
-  if (totalFinalAssignments > 0 && finalAssignmentsCompleted < totalFinalAssignments) {
-    reasons.push(
-      `Complete the final assignment (${finalAssignmentsCompleted}/${totalFinalAssignments} submitted).`
-    );
-  }
-
-  const courseRow = await queryOne<{ camera_verification_required: boolean }>(
-    `SELECT camera_verification_required FROM courses WHERE id = $1`,
-    [courseId]
-  );
+  const track = tracking.byEnrollmentKey.get(`${userId}:${courseId}`);
+  const modulesCompleted = track?.modules_completed ?? 0;
+  const totalModules = track?.total_modules ?? 0;
+  const requiredModules = isFreeCourse
+    ? totalModules > 0
+      ? Math.ceil(totalModules * 0.8)
+      : 0
+    : totalModules;
 
   let cameraVerified = true;
-  if (courseRow?.camera_verification_required) {
-    const camRow = await queryOne<{ id: string }>(
-      `SELECT id FROM camera_verifications
-       WHERE user_id = $1 AND course_id = $2 AND (flagged = FALSE OR review_status = 'cleared')
-       LIMIT 1`,
-      [userId, courseId]
-    );
-    if (!camRow) {
-      cameraVerified = false;
+
+  if (isFreeCourse) {
+    // Free courses require completing at least 80% of course modules to unlock certificate
+    if (totalModules > 0) {
+      if (modulesCompleted < requiredModules) {
+        reasons.push(
+          `Complete at least 80% of modules to unlock your free course certificate (${modulesCompleted}/${totalModules} modules completed; ${requiredModules} required).`
+        );
+      }
+    } else if (totalLessons > 0) {
+      const requiredLessons = Math.ceil(totalLessons * 0.8);
+      if (lessonsCompleted < requiredLessons) {
+        reasons.push(
+          `Complete at least 80% of lessons to unlock your certificate (${lessonsCompleted}/${totalLessons} done; ${requiredLessons} required).`
+        );
+      }
+    }
+  } else {
+    if (totalLessons > 0 && lessonsCompleted < totalLessons) {
+      reasons.push(`Complete all lessons (${lessonsCompleted}/${totalLessons} done).`);
+    }
+
+    if (totalExams > 0 && examsPassed < totalExams) {
       reasons.push(
-        "Complete camera or alternative proctor verification on the final examination."
+        `Pass all module quizzes and final assignment quiz (>= 75% marks required: ${examsPassed}/${totalExams} passed).`
       );
+    }
+
+    if (totalModuleAssignments > 0 && moduleAssignmentsAttempted < totalModuleAssignments) {
+      reasons.push(
+        `Write the written practice assignment after completing each module (${moduleAssignmentsAttempted}/${totalModuleAssignments} submitted; no minimum marks required).`
+      );
+    }
+
+    if (totalFinalAssignments > 0 && finalAssignmentsCompleted < totalFinalAssignments) {
+      reasons.push(
+        `Complete the final assignment (${finalAssignmentsCompleted}/${totalFinalAssignments} submitted).`
+      );
+    }
+
+    if (courseRow?.camera_verification_required) {
+      const camRow = await queryOne<{ id: string }>(
+        `SELECT id FROM camera_verifications
+         WHERE user_id = $1 AND course_id = $2 AND (flagged = FALSE OR review_status = 'cleared')
+         LIMIT 1`,
+        [userId, courseId]
+      );
+      if (!camRow) {
+        cameraVerified = false;
+        reasons.push(
+          "Complete camera or alternative proctor verification on the final examination."
+        );
+      }
     }
   }
 
@@ -408,6 +448,10 @@ export async function checkCourseCertificateEligibility(
     eligible: reasons.length === 0,
     reasons,
     details: {
+      isFreeCourse,
+      modulesCompleted,
+      totalModules,
+      requiredModules,
       lessonsCompleted,
       totalLessons,
       examsPassed,

@@ -107,10 +107,13 @@ interface AdminData {
     id: string;
     display_name: string;
     email: string;
+    user_status?: string;
     qualification: string;
     specialization: string;
     availability_status: string;
     rating: string;
+    locked_course_id?: string | null;
+    locked_course_title?: string | null;
   }>;
   enrollments: Array<{
     id: string;
@@ -1034,18 +1037,26 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     </Select>
                   </div>
                   <div>
-                    <label className="text-xs font-semibold">Assign Course Mentor (Tracks Students)</label>
+                    <label className="text-xs font-semibold">Assign Course Mentor (1 Mentor per Course)</label>
                     <Select
                       value={newCourse.mentorId}
                       onChange={(e) => setNewCourse({ ...newCourse, mentorId: e.target.value })}
                       className="mt-1"
                     >
                       <option value="">Choose Course Mentor (Optional)</option>
-                      {data.mentors.map((m) => (
-                        <option key={m.id} value={m.id}>
-                          {m.display_name} ({m.specialization || m.availability_status})
-                        </option>
-                      ))}
+                      {data.mentors
+                        .filter((m) => !m.user_status || m.user_status === "active")
+                        .map((m) => {
+                          const busy = Boolean(m.locked_course_id);
+                          return (
+                            <option key={m.id} value={m.id} disabled={busy}>
+                              {m.display_name}
+                              {busy
+                                ? ` (Busy on ${m.locked_course_title})`
+                                : ` (${m.specialization || m.availability_status})`}
+                            </option>
+                          );
+                        })}
                     </Select>
                   </div>
                 </div>
@@ -1224,8 +1235,44 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                             </span>
                           )}
                         </span>
-                        <span>
-                          • Mentor: <strong>{c.mentor_name || "Unassigned"}</strong>
+                        <span className="inline-flex items-center gap-1.5">
+                          • Mentor:{" "}
+                          <strong className={c.mentor_name ? "" : "text-amber-600 dark:text-amber-400"}>
+                            {c.mentor_name || "Unassigned"}
+                          </strong>
+                          <Select
+                            aria-label={`Change Mentor for ${c.title}`}
+                            value={c.mentor_id || ""}
+                            onChange={(e) => {
+                              const mid = e.target.value;
+                              void runAction(
+                                "/api/admin/mentors",
+                                "POST",
+                                {
+                                  action: "assign_course",
+                                  courseId: c.id,
+                                  mentorId: mid || null,
+                                },
+                                mid ? "Course Mentor Changed" : "Course Mentor Unassigned"
+                              );
+                            }}
+                            className="h-7 w-48 text-[11px] inline-block"
+                          >
+                            <option value="">{c.mentor_id ? "Unassign Mentor (Release)" : "Select Mentor..."}</option>
+                            {data.mentors
+                              .filter((m) => !m.user_status || m.user_status === "active")
+                              .map((m) => {
+                                const busyElsewhere = Boolean(
+                                  m.locked_course_id && m.locked_course_id !== c.id
+                                );
+                                return (
+                                  <option key={m.id} value={m.id} disabled={busyElsewhere}>
+                                    {m.display_name}
+                                    {busyElsewhere ? ` (Busy: ${m.locked_course_title})` : ""}
+                                  </option>
+                                );
+                              })}
+                          </Select>
                         </span>
                       </div>
                     </div>
@@ -2955,11 +3002,21 @@ export function AdminPortalClient({ user }: { user: SessionUser }) {
                     className="sm:w-64 bg-white dark:bg-slate-950"
                   >
                     <option value="">Select Mentor (Optional)</option>
-                    {(data?.mentors || []).map((m) => (
-                      <option key={m.id} value={m.id}>
-                        {m.display_name} ({m.specialization || m.availability_status})
-                      </option>
-                    ))}
+                    {(data?.mentors || [])
+                      .filter((m) => !m.user_status || m.user_status === "active")
+                      .map((m) => {
+                        const busyElsewhere = Boolean(
+                          m.locked_course_id && m.locked_course_id !== editingCurriculum.courseId
+                        );
+                        return (
+                          <option key={m.id} value={m.id} disabled={busyElsewhere}>
+                            {m.display_name}
+                            {busyElsewhere
+                              ? ` (Busy: ${m.locked_course_title})`
+                              : ` (${m.specialization || m.availability_status})`}
+                          </option>
+                        );
+                      })}
                   </Select>
                 </div>
               )}

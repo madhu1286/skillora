@@ -10,6 +10,7 @@ import {
 import { checkRateLimit } from "@/lib/security/rate-limit";
 import { createNotification, sendEmail } from "@/lib/notifications";
 import { logAudit } from "@/lib/audit";
+import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
 
 const orderSchema = z.object({
   courseId: z.string().uuid(),
@@ -95,6 +96,18 @@ export async function POST(req: NextRequest) {
       ]
     );
 
+    const fixedCourseMentor = await queryOne<{ mentor_id: string }>(
+      `SELECT mentor_id FROM course_mentors WHERE course_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [course.id]
+    );
+    let chosenMentorId = fixedCourseMentor?.mentor_id ?? parsed.data.preferredMentorId ?? null;
+    if (!fixedCourseMentor && chosenMentorId) {
+      const check = await assertMentorAvailableForCourse(chosenMentorId, course.id);
+      if (!check.allowed) {
+        return NextResponse.json({ error: check.reason }, { status: 409 });
+      }
+    }
+
     const amount = parseFloat(course.fee_amount);
     const receipt = `RCPT-${Date.now().toString(36).toUpperCase()}`;
 
@@ -112,7 +125,7 @@ export async function POST(req: NextRequest) {
           course.id,
           freeOrderId,
           receipt,
-          JSON.stringify({ preferredMentorId: parsed.data.preferredMentorId ?? null, free: true }),
+          JSON.stringify({ preferredMentorId: chosenMentorId, free: true }),
         ]
       );
 
@@ -134,21 +147,27 @@ export async function POST(req: NextRequest) {
            status = 'active',
            enrolled_at = COALESCE(enrollments.enrolled_at, NOW()),
            updated_at = NOW()`,
-        [user.id, course.id, JSON.stringify(r), parsed.data.preferredMentorId ?? null, freePayment!.id]
+        [user.id, course.id, JSON.stringify(r), chosenMentorId, freePayment!.id]
       );
 
-      if (parsed.data.preferredMentorId) {
+      if (chosenMentorId) {
+        if (!fixedCourseMentor) {
+          await query(
+            `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+            [course.id, chosenMentorId]
+          );
+        }
         const mentor = await queryOne<{ user_id: string; email: string; display_name: string }>(
           `SELECT m.user_id, u.email, m.display_name
            FROM mentors m JOIN users u ON u.id = m.user_id
            WHERE m.id = $1`,
-          [parsed.data.preferredMentorId]
+          [chosenMentorId]
         );
         if (mentor) {
           await query(
             `INSERT INTO mentor_assignments (student_id, mentor_id, course_id, assigned_by, status, notes)
              VALUES ($1, $2, $3, $4, 'active', 'Selected during free course registration')`,
-            [user.id, parsed.data.preferredMentorId, course.id, user.id]
+            [user.id, chosenMentorId, course.id, user.id]
           );
           await createNotification({
             userId: mentor.user_id,
@@ -222,7 +241,7 @@ export async function POST(req: NextRequest) {
         amount,
         order.mode,
         receipt,
-        JSON.stringify({ preferredMentorId: parsed.data.preferredMentorId ?? null }),
+        JSON.stringify({ preferredMentorId: chosenMentorId }),
       ]
     );
 
@@ -239,7 +258,7 @@ export async function POST(req: NextRequest) {
         user.id,
         course.id,
         JSON.stringify(r),
-        parsed.data.preferredMentorId ?? null,
+        chosenMentorId,
         payment!.id,
       ]
     );

@@ -155,6 +155,10 @@ interface LmsPayload {
     eligible: boolean;
     reasons: string[];
     details: {
+      isFreeCourse?: boolean;
+      modulesCompleted?: number;
+      totalModules?: number;
+      requiredModules?: number;
       lessonsCompleted: number;
       totalLessons: number;
       examsPassed: number;
@@ -520,7 +524,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
   const completeSubmoduleAndAdvance = async (lessonId: string) => {
     if (!completedLessonIds.has(lessonId)) {
-      await fetch("/api/student/lessons/complete", {
+      const res = await fetch("/api/student/lessons/complete", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -529,7 +533,16 @@ export function CourseLmsClient({ slug }: { slug: string }) {
           completed: true,
         }),
       });
-      toast({ type: "success", title: "Submodule Completed (+15 pts)" });
+      const resJson = await res.json().catch(() => ({}));
+      if (resJson?.issuedCertificate) {
+        toast({
+          type: "success",
+          title: "Certificate Unlocked!",
+          description: `You reached 80% module completion. Certificate ${resJson.issuedCertificate.certificate_code} issued!`,
+        });
+      } else {
+        toast({ type: "success", title: "Submodule Completed (+15 pts)" });
+      }
     }
     await loadCourse();
 
@@ -938,6 +951,13 @@ export function CourseLmsClient({ slug }: { slug: string }) {
 
           <Card className="p-4 space-y-2 text-xs">
             <p className="font-bold">Completion Checklist</p>
+            {data.eligibility.details.isFreeCourse && (
+              <p className="font-semibold text-[#2F71E3]">
+                Modules (80% Required): {data.eligibility.details.modulesCompleted ?? 0}/
+                {data.eligibility.details.totalModules ?? 0} (Need{" "}
+                {data.eligibility.details.requiredModules ?? 0})
+              </p>
+            )}
             <p>
               Submodules: {data.eligibility.details.lessonsCompleted}/
               {data.eligibility.details.totalLessons}
@@ -952,7 +972,9 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               {data.eligibility.details.totalModuleAssignments ?? 0}
             </p>
             <p className="text-[11px] text-slate-500">
-              Complete all weeks &amp; score 75% in the 20-concept Final Assessment to earn your Certificate.
+              {data.eligibility.details.isFreeCourse
+                ? "Complete 80% of course modules to unlock your verified Free Course Certificate."
+                : "Complete all weeks & score 75% in the 20-concept Final Assessment to earn your Certificate."}
             </p>
           </Card>
         </aside>

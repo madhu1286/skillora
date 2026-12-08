@@ -4,6 +4,7 @@ import { query, queryOne } from "@/lib/db";
 import { requireRole, AuthError } from "@/lib/auth/session";
 import { logAudit } from "@/lib/audit";
 import { revalidatePublicPages } from "@/lib/cache";
+import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
 import {
   curriculumPayloadSchema,
   getCourseCurriculum,
@@ -52,6 +53,12 @@ export async function PUT(req: NextRequest) {
     }
 
     const { courseId, mentorId, ...curriculum } = parsed.data;
+    if (mentorId) {
+      const check = await assertMentorAvailableForCourse(mentorId, courseId);
+      if (!check.allowed) {
+        return NextResponse.json({ error: check.reason }, { status: 409 });
+      }
+    }
     await saveCourseCurriculum(courseId, curriculum, actor.id, true);
 
     if (mentorId !== undefined) {
@@ -63,9 +70,16 @@ export async function PUT(req: NextRequest) {
         );
         await query(
           `UPDATE enrollments
-           SET assigned_mentor_id = COALESCE(assigned_mentor_id, $1), updated_at = NOW()
+           SET assigned_mentor_id = $1, preferred_mentor_id = $1, updated_at = NOW()
            WHERE course_id = $2`,
           [mentorId, courseId]
+        );
+      } else {
+        await query(
+          `UPDATE enrollments
+           SET assigned_mentor_id = NULL, preferred_mentor_id = NULL, updated_at = NOW()
+           WHERE course_id = $1`,
+          [courseId]
         );
       }
     }

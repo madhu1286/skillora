@@ -15,6 +15,11 @@ import {
 } from "@/lib/courses/curriculum";
 import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
 import {
+  assertMentorAvailableForCourse,
+  ensureFacultyMentorProfiles,
+  getSelectableMentorsForCourse,
+} from "@/lib/mentors/availability";
+import {
   consumeVerifiedSignupOtp,
   isDisposableEmailDomain,
   issueSignupOtp,
@@ -478,5 +483,128 @@ describe("Grindit Up Core Platform Integration Tests", () => {
       expect(stats!.modules_completed).toBe(1);
       expect(stats!.total_modules).toBe(4);
     }
+  });
+
+  it("unlocks free course certificates at 80% module completion and enforces single-course mentor exclusivity until all learners finish", async () => {
+    const admin = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'admin' LIMIT 1`);
+    const passHash = await hashPassword("FacultyPass@2026");
+    const facultyUser = await queryOne<{ id: string; full_name: string }>(
+      `INSERT INTO users (email, password_hash, full_name, role, status, email_verified)
+       VALUES ('prof.anitha@college.edu', $1, 'Prof. Anitha Nair', 'faculty', 'active', TRUE)
+       RETURNING id, full_name`,
+      [passHash]
+    );
+    const student = await queryOne<{ id: string }>(`SELECT id FROM users WHERE role = 'student' LIMIT 1`);
+    expect(facultyUser).not.toBeNull();
+    expect(student).not.toBeNull();
+
+    // Ensure college faculty user has an active mentor profile
+    await ensureFacultyMentorProfiles();
+    const mentorRow = await queryOne<{ id: string }>(
+      `SELECT id FROM mentors WHERE user_id = $1`,
+      [facultyUser!.id]
+    );
+    expect(mentorRow).not.toBeNull();
+
+    // Create Free Course C1 (5 modules -> 80% = 4 modules required) and Course C2
+    const c1 = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-FREE-801', 'Free Campus Track 1', 'free-campus-track-1',
+         'Free campus course requiring 80 percent module completion.', '5 Weeks',
+         'skill_program', 0, FALSE, 'approved', TRUE, $1, $1
+       ) RETURNING id`,
+      [admin!.id]
+    );
+    const c2 = await queryOne<{ id: string }>(
+      `INSERT INTO courses (
+         course_code, title, slug, description, duration, course_type, fee_amount,
+         camera_verification_required, status, is_published, created_by, approved_by
+       ) VALUES (
+         'GRD-FREE-802', 'Free Campus Track 2', 'free-campus-track-2',
+         'Second free course to test mentor exclusivity lock.', '4 Weeks',
+         'skill_program', 0, FALSE, 'approved', TRUE, $1, $1
+       ) RETURNING id`,
+      [admin!.id]
+    );
+
+    const modPayload = (count: number) => ({
+      moduleCount: count,
+      modules: Array.from({ length: count }, (_, idx) => ({
+        title: `Free Module ${idx + 1}`,
+        description: `Module ${idx + 1}`,
+        durationMinutes: 20,
+        submodules: [
+          {
+            title: `Lesson ${idx + 1}`,
+            lessonType: "reading" as const,
+            textContent: `Content ${idx + 1}`,
+            durationMinutes: 15,
+          },
+        ],
+      })),
+    });
+
+    await saveCourseCurriculum(c1!.id, modPayload(5), admin!.id, true);
+    await saveCourseCurriculum(c2!.id, modPayload(2), admin!.id, true);
+
+    // Enroll student into C1 with faculty mentor as single course mentor
+    await query(
+      `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2)`,
+      [c1!.id, mentorRow!.id]
+    );
+    await query(
+      `INSERT INTO enrollments (user_id, course_id, preferred_mentor_id, assigned_mentor_id, status)
+       VALUES ($1, $2, $3, $3, 'active')`,
+      [student!.id, c1!.id, mentorRow!.id]
+    );
+
+    // While student is active in C1, mentorRow cannot be selected for C2
+    const lockCheck = await assertMentorAvailableForCourse(mentorRow!.id, c2!.id);
+    expect(lockCheck.allowed).toBe(false);
+    const selectableC2 = await getSelectableMentorsForCourse(c2!.id);
+    expect(selectableC2.mentors.some((m) => m.id === mentorRow!.id)).toBe(false);
+    const selectableC1 = await getSelectableMentorsForCourse(c1!.id);
+    expect(selectableC1.courseHasFixedMentor).toBe(true);
+    expect(selectableC1.mentors.map((m) => m.id)).toEqual([mentorRow!.id]);
+
+    // Complete 3 of 5 modules (60%) -> NOT eligible yet
+    const lessonsRes = await query<{ id: string }>(
+      `SELECT l.id FROM lessons l JOIN course_modules m ON m.id = l.module_id WHERE m.course_id = $1 ORDER BY m.module_order ASC`,
+      [c1!.id]
+    );
+    for (const l of lessonsRes.rows.slice(0, 3)) {
+      await query(
+        `INSERT INTO lesson_progress (user_id, lesson_id, course_id, completed, completed_at)
+         VALUES ($1, $2, $3, TRUE, NOW()) ON CONFLICT (user_id, lesson_id) DO NOTHING`,
+        [student!.id, l.id, c1!.id]
+      );
+    }
+    const at60 = await checkCourseCertificateEligibility(student!.id, c1!.id);
+    expect(at60.eligible).toBe(false);
+    expect(at60.details.isFreeCourse).toBe(true);
+    expect(at60.details.requiredModules).toBe(4);
+
+    // Complete 4th module (80%) -> Eligible for free course certificate!
+    await query(
+      `INSERT INTO lesson_progress (user_id, lesson_id, course_id, completed, completed_at)
+       VALUES ($1, $2, $3, TRUE, NOW()) ON CONFLICT (user_id, lesson_id) DO NOTHING`,
+      [student!.id, lessonsRes.rows[3].id, c1!.id]
+    );
+    const at80 = await checkCourseCertificateEligibility(student!.id, c1!.id);
+    expect(at80.eligible).toBe(true);
+    expect(at80.details.modulesCompleted).toBe(4);
+
+    // Once every enrolled student in C1 completes C1, mentorRow unlocks for C2!
+    await query(
+      `UPDATE enrollments SET status = 'completed', completed_at = NOW() WHERE user_id = $1 AND course_id = $2`,
+      [student!.id, c1!.id]
+    );
+    const unlockedCheck = await assertMentorAvailableForCourse(mentorRow!.id, c2!.id);
+    expect(unlockedCheck.allowed).toBe(true);
+    const selectableAfter = await getSelectableMentorsForCourse(c2!.id);
+    expect(selectableAfter.mentors.some((m) => m.id === mentorRow!.id)).toBe(true);
   });
 });

@@ -58,6 +58,8 @@ interface StudentData {
     image_url: string | null;
     mentor_name: string | null;
     mentor_id: string | null;
+    course_mentor_id?: string | null;
+    faculty_name?: string | null;
   }>;
   assignments: Array<{
     id: string;
@@ -204,6 +206,8 @@ interface StudentData {
     experience_years?: number;
     specialization: string;
     availability_status: string;
+    locked_course_id?: string | null;
+    locked_course_title?: string | null;
   }>;
 }
 
@@ -395,7 +399,8 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                             </Badge>
                             <h4 className="font-bold text-base mt-1">{enr.title}</h4>
                             <p className="text-xs text-slate-500">
-                              Duration: {enr.duration} • Mentor: {enr.mentor_name || "Select a mentor below"}
+                              Duration: {enr.duration} • Mentor / Faculty:{" "}
+                              <strong>{enr.mentor_name || enr.faculty_name || "Select a mentor below"}</strong>
                             </p>
                           </div>
                           <Link href={`/student/courses/${enr.slug}`}>
@@ -489,9 +494,10 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                       <Badge variant="cyan">{Math.round(Number(enr.progress_percent))}%</Badge>
                     </div>
                     <p className="text-xs text-slate-500">
-                      Mentor: <strong>{enr.mentor_name || "Not Selected Yet"}</strong>
+                      Mentor / Faculty:{" "}
+                      <strong>{enr.mentor_name || enr.faculty_name || "Not Selected Yet"}</strong>
                     </p>
-                    {data.mentors.length > 0 && (
+                    {!enr.course_mentor_id && data.mentors.length > 0 && (
                       <div className="flex items-center gap-2">
                         <Select
                           aria-label={`Select Mentor for ${enr.title}`}
@@ -504,12 +510,16 @@ export function StudentPortalClient({ user }: { user: SessionUser }) {
                           }
                           className="h-9 text-xs flex-1"
                         >
-                          <option value="">Select Mentor...</option>
-                          {data.mentors.map((m) => (
-                            <option key={m.id} value={m.id}>
-                              {m.display_name} — {m.specialization}
-                            </option>
-                          ))}
+                          <option value="">Select Mentor / Faculty...</option>
+                          {data.mentors
+                            .filter(
+                              (m) => !m.locked_course_id || m.locked_course_id === enr.course_id
+                            )
+                            .map((m) => (
+                              <option key={m.id} value={m.id}>
+                                {m.display_name} — {m.specialization}
+                              </option>
+                            ))}
                         </Select>
                         <Button
                           size="sm"

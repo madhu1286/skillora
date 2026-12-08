@@ -6,6 +6,7 @@ import {
   checkCourseCertificateEligibility,
   issueCourseCertificate,
 } from "@/lib/certificates/generator";
+import { assertMentorAvailableForCourse } from "@/lib/mentors/availability";
 
 export async function POST(req: NextRequest) {
   try {
@@ -100,6 +101,35 @@ export async function POST(req: NextRequest) {
       );
       if (!mentor) {
         return NextResponse.json({ error: "Selected mentor not found or inactive" }, { status: 404 });
+      }
+
+      const fixedCourseMentor = await queryOne<{ mentor_id: string; mentor_name: string }>(
+        `SELECT cm.mentor_id, m.display_name AS mentor_name
+         FROM course_mentors cm
+         JOIN mentors m ON m.id = cm.mentor_id
+         WHERE cm.course_id = $1
+         ORDER BY cm.created_at DESC LIMIT 1`,
+        [enr.course_id]
+      );
+      if (fixedCourseMentor && fixedCourseMentor.mentor_id !== mentor.id) {
+        return NextResponse.json(
+          {
+            error: `This course already has a dedicated mentor (${fixedCourseMentor.mentor_name}). Only Admin can change a course's mentor.`,
+          },
+          { status: 409 }
+        );
+      }
+
+      const check = await assertMentorAvailableForCourse(mentor.id, enr.course_id);
+      if (!check.allowed) {
+        return NextResponse.json({ error: check.reason }, { status: 409 });
+      }
+
+      if (!fixedCourseMentor) {
+        await query(
+          `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+          [enr.course_id, mentor.id]
+        );
       }
 
       await query(

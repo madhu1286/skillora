@@ -2,10 +2,12 @@ import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { computeCourseProgressTracking } from "@/lib/courses/student-tracking";
+import { ensureFacultyMentorProfiles } from "@/lib/mentors/availability";
 
 export async function GET() {
   try {
-    const user = await requireRole(["mentor", "admin"]);
+    const user = await requireRole(["mentor", "faculty", "staff", "admin"]);
+    await ensureFacultyMentorProfiles();
 
     const mentor = await queryOne<{
       id: string;
@@ -15,7 +17,7 @@ export async function GET() {
       availability_status: string;
     }>(`SELECT * FROM mentors WHERE user_id = $1`, [user.id]);
 
-    if (!mentor && user.role === "mentor") {
+    if (!mentor && ["mentor", "faculty", "staff"].includes(user.role)) {
       return NextResponse.json({
         mentor: null,
         stats: {

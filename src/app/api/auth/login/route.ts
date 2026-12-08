@@ -119,7 +119,7 @@ export async function POST(req: NextRequest) {
         { status: 403 }
       );
     }
-    if (portal === "mentor" && user.role !== "mentor") {
+    if (portal === "mentor" && !["mentor", "faculty", "staff"].includes(user.role)) {
       return NextResponse.json(
         {
           error: `This account has role "${user.role}". Please use the ${roleTabName} tab.`,
@@ -166,7 +166,12 @@ export async function POST(req: NextRequest) {
         avatar_url: user.avatar_url,
         phone: user.phone,
       },
-      redirectTo: `/${user.role}`,
+      redirectTo:
+        portal === "mentor"
+          ? "/mentor"
+          : portal === "faculty"
+          ? "/faculty"
+          : `/${user.role}`,
     });
   } catch (err) {
     console.error("Login error:", err);

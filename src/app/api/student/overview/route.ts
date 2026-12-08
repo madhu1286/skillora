@@ -1,10 +1,12 @@
 import { NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
+import { ensureFacultyMentorProfiles, getMentorCourseLocks } from "@/lib/mentors/availability";
 
 export async function GET() {
   try {
     const user = await requireRole(["student", "admin"]);
+    await ensureFacultyMentorProfiles();
 
     const [
       profile,
@@ -47,14 +49,28 @@ export async function GET() {
         mentor_name: string | null;
         mentor_id: string | null;
         mentor_email: string | null;
+        course_mentor_id: string | null;
+        faculty_name: string | null;
       }>(
         `SELECT e.id, e.course_id, e.status, e.progress_percent::text,
                 c.title, c.slug, c.duration, c.image_url,
-                m.display_name AS mentor_name, m.id AS mentor_id, mu.email AS mentor_email
+                COALESCE(
+                  m.display_name,
+                  (SELECT m2.display_name FROM course_mentors cm JOIN mentors m2 ON m2.id = cm.mentor_id WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1),
+                  inst.full_name
+                ) AS mentor_name,
+                COALESCE(
+                  m.id,
+                  (SELECT cm.mentor_id FROM course_mentors cm WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1)
+                ) AS mentor_id,
+                mu.email AS mentor_email,
+                (SELECT cm.mentor_id FROM course_mentors cm WHERE cm.course_id = c.id ORDER BY cm.created_at DESC LIMIT 1) AS course_mentor_id,
+                inst.full_name AS faculty_name
          FROM enrollments e
          JOIN courses c ON c.id = e.course_id
-         LEFT JOIN mentors m ON m.id = e.assigned_mentor_id
+         LEFT JOIN mentors m ON m.id = COALESCE(e.assigned_mentor_id, e.preferred_mentor_id)
          LEFT JOIN users mu ON mu.id = m.user_id
+         LEFT JOIN users inst ON inst.id = c.instructor_id
          WHERE e.user_id = $1 AND e.status IN ('active', 'completed')
          ORDER BY e.updated_at DESC`,
         [user.id]
@@ -189,6 +205,17 @@ export async function GET() {
         return reqs.every((reqId) => completedSet.has(reqId));
       });
 
+    const mentorLocks = await getMentorCourseLocks();
+    const enrichedMentors = mentorsRes.rows.map((m) => {
+      const mid = String((m as { id: string }).id);
+      const lock = mentorLocks.get(mid);
+      return {
+        ...m,
+        locked_course_id: lock?.courseId ?? null,
+        locked_course_title: lock?.courseTitle ?? null,
+      };
+    });
+
     return NextResponse.json({
       profile,
       enrollments: enrollmentsRes.rows,
@@ -208,7 +235,7 @@ export async function GET() {
       leaderboard: leaderboardRes.rows,
       recommendedCourses,
       catalogCourses: allCoursesRes.rows,
-      mentors: mentorsRes.rows,
+      mentors: enrichedMentors,
     });
   } catch (err) {
     if (err instanceof AuthError) {

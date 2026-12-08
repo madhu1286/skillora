@@ -234,6 +234,19 @@ export async function POST(req: NextRequest) {
           parsed.data.specialization || "Courses, Internships & Workshops",
         ]
       );
+      await query(
+        `INSERT INTO mentors (user_id, display_name, photo_url, qualification, experience_years, specialization)
+         VALUES ($1, $2, $3, $4, $5, $6)
+         ON CONFLICT (user_id) DO NOTHING`,
+        [
+          user.id,
+          parsed.data.fullName,
+          avatarUrl,
+          parsed.data.qualification || "College Faculty & Mentor",
+          parsed.data.experienceYears ?? 0,
+          parsed.data.specialization || "Student Progress & Course Mentorship",
+        ]
+      );
     } else if (role === "mentor") {
       await query(
         `INSERT INTO mentors (user_id, display_name, photo_url, qualification, experience_years, specialization)

@@ -1,12 +1,14 @@
 import { NextResponse } from "next/server";
 import { ensureCourseCurriculumColumns, ensureFacultyVerificationColumns, query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
+import { ensureFacultyMentorProfiles, getMentorCourseLocks } from "@/lib/mentors/availability";
 
 export async function GET() {
   try {
     await requireRole(["admin"]);
     await ensureFacultyVerificationColumns();
     await ensureCourseCurriculumColumns();
+    await ensureFacultyMentorProfiles();
 
     const [
       counts,
@@ -207,6 +209,17 @@ export async function GET() {
       `),
     ]);
 
+    const mentorLocks = await getMentorCourseLocks();
+    const enrichedMentors = mentorsRes.rows.map((m) => {
+      const mid = String((m as { id: string }).id);
+      const lock = mentorLocks.get(mid);
+      return {
+        ...m,
+        locked_course_id: lock?.courseId ?? null,
+        locked_course_title: lock?.courseTitle ?? null,
+      };
+    });
+
     const cms: Record<string, unknown> = {};
     for (const r of cmsRes.rows as Array<{ section_key: string; content: unknown }>) {
       cms[r.section_key] = r.content;
@@ -233,7 +246,7 @@ export async function GET() {
       },
       users: usersRes.rows,
       courses: coursesRes.rows,
-      mentors: mentorsRes.rows,
+      mentors: enrichedMentors,
       enrollments: enrollmentsRes.rows,
       payments: paymentsRes.rows,
       certificates: certificatesRes.rows,

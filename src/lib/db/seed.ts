@@ -515,24 +515,16 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
   });
 
   // Assign mentors to courses
-  for (const cid of [cHtml, cCss, cJs, cReact, cFullStack]) {
-    await driver.query(
-      `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2), ($1, $3)`,
-      [cid, mentorIds[0], mentorIds[1]]
-    );
-  }
-  for (const cid of [cPython, cDataSci]) {
-    await driver.query(
-      `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2)`,
-      [cid, mentorIds[2]]
-    );
-  }
-  for (const cid of [cJava, cSpring]) {
-    await driver.query(
-      `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2)`,
-      [cid, mentorIds[1]]
-    );
-  }
+  // 1 course <-> 1 mentor mapping: each mentor handles one active course batch at a time
+  await driver.query(
+    `INSERT INTO course_mentors (course_id, mentor_id)
+     VALUES
+       ($1, $2),
+       ($3, $2),
+       ($4, $5),
+       ($6, $7)`,
+    [cHtml, mentorIds[0], cFullStack, cReact, mentorIds[1], cPython, mentorIds[2]]
+  );
 
   // 4. Prerequisites & Smart Course Recommendations
   await driver.query(
@@ -924,13 +916,17 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
        ($7, $8, $3, $3, $9, 'active', 35, NOW() - INTERVAL '12 days', NULL, '{"collegeName":"Anna University CEG","rollNumber":"2022103088","place":"Chennai","state":"Tamil Nadu"}'::jsonb)`,
     [student1Id, cHtml, mentorIds[0], pay1Id, cFullStack, pay2Id, student2Id, cReact, pay3Id]
   );
+  await driver.query(
+    `UPDATE enrollments SET preferred_mentor_id = $1, assigned_mentor_id = $1 WHERE user_id = $2 AND course_id = $3`,
+    [mentorIds[1], student2Id, cReact]
+  );
 
   await driver.query(
     `INSERT INTO mentor_assignments (student_id, mentor_id, course_id, assigned_by, status, notes)
      VALUES
        ($1, $2, $3, $4, 'active', 'Assigned based on Full Stack preference'),
-       ($5, $2, $6, $4, 'active', 'Frontend track mentorship')`,
-    [student1Id, mentorIds[0], cFullStack, adminId, student2Id, cReact]
+       ($5, $6, $7, $4, 'active', 'Frontend track mentorship')`,
+    [student1Id, mentorIds[0], cFullStack, adminId, student2Id, mentorIds[1], cReact]
   );
 
   // Seed initial lesson progress and 1 submitted assignment for faculty review
@@ -1097,7 +1093,7 @@ export async function seedFullDemoDataset(driver: SeedDriver): Promise<void> {
     `INSERT INTO notifications (user_id, title, message, type, link_url)
      VALUES
        ($1, 'Welcome to Grindit Up!', 'Your Full Stack Web Development course and mentor Rohan Deshmukh are active.', 'success', '/student'),
-       ($2, 'New Student Assigned', 'Aarav Sharma has been assigned to you for Full Stack Web Development.', 'info', '/faculty')`,
+       ($2, 'New Student Assigned', 'Aarav Sharma has been assigned to you for Full Stack Web Development.', 'info', '/mentor')`,
     [student1Id, facultyUserIds[0]]
   );
 

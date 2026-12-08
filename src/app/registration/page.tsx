@@ -96,6 +96,7 @@ function RegistrationWizard() {
   const [courses, setCourses] = useState<CourseOpt[]>([]);
   const [selectedSlug, setSelectedSlug] = useState(courseParam);
   const [mentors, setMentors] = useState<MentorOpt[]>([]);
+  const [courseHasFixedMentor, setCourseHasFixedMentor] = useState(false);
   const [unmetPrereqs, setUnmetPrereqs] = useState<Array<{ id: string; title: string; slug: string }>>([]);
   const [loggedInUser, setLoggedInUser] = useState<{ full_name: string; email: string; phone: string | null } | null>(null);
   const [razorpayConfig, setRazorpayConfig] = useState<{ mode: string; keyId: string }>({
@@ -214,6 +215,7 @@ function RegistrationWizard() {
         setSelectedSlug(data.selectedCourse.slug);
       }
       setMentors(data.mentors || []);
+      setCourseHasFixedMentor(Boolean(data.courseHasFixedMentor));
       setUnmetPrereqs(data.unmetPrerequisites || []);
       setLoggedInUser(data.user || null);
       if (data.razorpay) setRazorpayConfig(data.razorpay);
@@ -237,8 +239,13 @@ function RegistrationWizard() {
       if (data.mentors?.[0]) {
         setForm((prev) => ({
           ...prev,
-          preferredMentorId: prev.preferredMentorId || data.mentors[0].id,
+          preferredMentorId:
+            data.courseHasFixedMentor || !prev.preferredMentorId
+              ? data.mentors[0].id
+              : prev.preferredMentorId,
         }));
+      } else {
+        setForm((prev) => ({ ...prev, preferredMentorId: "" }));
       }
     } finally {
       setLoading(false);
@@ -816,11 +823,22 @@ function RegistrationWizard() {
       {step === 3 && (
         <Card className="p-6 space-y-5">
           <div>
-            <h2 className="text-xl font-bold">Step 3: Select Your Mentor</h2>
+            <h2 className="text-xl font-bold">
+              {courseHasFixedMentor
+                ? "Step 3: Assigned Course Mentor / Faculty"
+                : "Step 3: Select Your Mentor / College Faculty"}
+            </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Your selected mentor will track your enrolled progress, modules, quizzes, and assignments in the Mentor Portal.
+              {courseHasFixedMentor
+                ? "This course has one dedicated mentor assigned to track all enrolled learners in this batch."
+                : "Choose your available mentor or college faculty. Only mentors not currently committed to another ongoing course are shown."}
             </p>
           </div>
+          {mentors.length === 0 ? (
+            <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/70 dark:bg-amber-950/30 p-4 text-xs text-amber-800 dark:text-amber-200">
+              All mentors are currently dedicated to active course batches until enrolled learners finish. You can proceed and select a mentor once available in the Student Portal, or Admin can assign one.
+            </div>
+          ) : null}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {mentors.map((m) => {
               const chosen = form.preferredMentorId === m.id;

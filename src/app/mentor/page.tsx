@@ -9,7 +9,7 @@ export const dynamic = "force-dynamic";
 export default async function MentorPortalPage() {
   const user = await getSessionUser();
   if (!user) redirect("/login?next=/mentor");
-  if (!["mentor", "admin"].includes(user.role)) {
+  if (!["mentor", "faculty", "staff", "admin"].includes(user.role)) {
     return <PortalAccessDenied currentRole={user.role} requiredRole="mentor" />;
   }
   return <MentorPortalClient user={user} />;

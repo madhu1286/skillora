@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { getSessionUser } from "@/lib/auth/session";
 import { getRazorpayPublicConfig } from "@/lib/payments/razorpay";
+import { getSelectableMentorsForCourse } from "@/lib/mentors/availability";
 
 export async function GET(req: NextRequest) {
   const slug = req.nextUrl.searchParams.get("course");
@@ -25,21 +26,13 @@ export async function GET(req: NextRequest) {
     : coursesRes.rows[0];
 
   let mentors: unknown[] = [];
+  let courseHasFixedMentor = false;
   let unmetPrerequisites: Array<{ id: string; title: string; slug: string }> = [];
 
   if (selected) {
-    const mRes = await query(
-      `SELECT m.id, m.display_name, m.photo_url, m.qualification, m.experience_years,
-              m.specialization, m.availability_status, m.max_capacity, m.active_students_count, m.rating
-       FROM mentors m
-       JOIN users u ON u.id = m.user_id
-       WHERE u.status = 'active'
-       ORDER BY EXISTS (
-         SELECT 1 FROM course_mentors cm WHERE cm.course_id = $1 AND cm.mentor_id = m.id
-       ) DESC, m.display_name ASC`,
-      [selected.id]
-    );
-    mentors = mRes.rows;
+    const selectable = await getSelectableMentorsForCourse(selected.id);
+    mentors = selectable.mentors;
+    courseHasFixedMentor = selectable.courseHasFixedMentor;
 
     const prereqRes = await query<{ id: string; title: string; slug: string }>(
       `SELECT c.id, c.title, c.slug
@@ -76,6 +69,7 @@ export async function GET(req: NextRequest) {
     courses: coursesRes.rows,
     selectedCourse: selected ?? null,
     mentors,
+    courseHasFixedMentor,
     unmetPrerequisites,
     razorpay: getRazorpayPublicConfig(),
   });

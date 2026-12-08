@@ -117,6 +117,11 @@ export async function POST(req: NextRequest) {
       ]
     );
 
+    const fixedMentor = await queryOne<{ mentor_id: string }>(
+      `SELECT mentor_id FROM course_mentors WHERE course_id = $1 ORDER BY created_at DESC LIMIT 1`,
+      [payment.course_id]
+    );
+
     // Activate enrollment ONLY after verified backend payment
     const enrollment = await queryOne<{
       id: string;
@@ -125,13 +130,21 @@ export async function POST(req: NextRequest) {
     }>(
       `UPDATE enrollments
        SET status = 'active',
-           assigned_mentor_id = preferred_mentor_id,
+           assigned_mentor_id = COALESCE($2, preferred_mentor_id),
+           preferred_mentor_id = COALESCE($2, preferred_mentor_id),
            enrolled_at = NOW(),
            updated_at = NOW()
        WHERE payment_id = $1
        RETURNING id, preferred_mentor_id, course_id`,
-      [payment.id]
+      [payment.id, fixedMentor?.mentor_id ?? null]
     );
+
+    if (!fixedMentor && enrollment?.preferred_mentor_id) {
+      await query(
+        `INSERT INTO course_mentors (course_id, mentor_id) VALUES ($1, $2) ON CONFLICT DO NOTHING`,
+        [enrollment.course_id, enrollment.preferred_mentor_id]
+      );
+    }
 
     const course = await queryOne<{
       title: string;
