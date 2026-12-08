@@ -779,12 +779,23 @@ describe("Grindit Up Core Platform Integration Tests", () => {
     expect(draftWs?.id).toBeTruthy();
     expect(publishedWs?.id).toBeTruthy();
 
-    // Public list must show only published workshops
+    const completedWs = await queryOne<{ id: string }>(
+      `INSERT INTO college_workshops (
+         title, slug, workshop_date, days_count, days_label, schedule_details,
+         members_going, whatsapp_group_link, is_published, status
+       ) VALUES (
+         'Completed Campus React Lab', 'completed-campus-react-lab', '2026-12-01', 1, '1 Day',
+         '10 AM - 4 PM', 'Dr. Rao', 'https://chat.whatsapp.com/completedgroup', TRUE, 'completed'
+       ) RETURNING id`
+    );
+
+    // Public list must show only published active ('upcoming' / 'live') workshops (hide draft & completed)
     const publicList = await query<{ id: string; title: string }>(
-      `SELECT id, title FROM college_workshops WHERE is_published = TRUE AND status <> 'cancelled'`
+      `SELECT id, title FROM college_workshops WHERE is_published = TRUE AND status IN ('upcoming', 'live')`
     );
     expect(publicList.rows.some((r) => r.id === publishedWs!.id)).toBe(true);
     expect(publicList.rows.some((r) => r.id === draftWs!.id)).toBe(false);
+    expect(publicList.rows.some((r) => r.id === completedWs!.id)).toBe(false);
 
     // Gmail OTP verification under college_workshop scope
     const studentEmail = "cw.student@gmail.com";

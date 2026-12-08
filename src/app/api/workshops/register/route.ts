@@ -63,7 +63,7 @@ export async function POST(req: NextRequest) {
       [workshopId]
     );
 
-    if (!workshop || workshop.status === "cancelled") {
+    if (!workshop || !["upcoming", "live"].includes(workshop.status)) {
       return NextResponse.json({ error: "Workshop is not available for registration" }, { status: 404 });
     }
 
