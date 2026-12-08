@@ -14,6 +14,48 @@ const oauthSchema = z.object({
   provider: z.enum(["google", "github", "microsoft"]).default("google"),
 });
 
+export async function GET() {
+  const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL?.trim();
+  const anonKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY?.trim();
+
+  if (!supabaseUrl || !anonKey) {
+    return NextResponse.json({
+      configured: false,
+      supabaseCallbackUrl: null,
+      providers: { google: false, github: false, microsoft: false },
+    });
+  }
+
+  try {
+    const res = await fetch(`${supabaseUrl}/auth/v1/settings`, {
+      headers: { apikey: anonKey },
+      cache: "no-store",
+    });
+    if (!res.ok) {
+      throw new Error(`Supabase settings returned ${res.status}`);
+    }
+    const settings = (await res.json()) as {
+      external?: Record<string, boolean>;
+    };
+    const ext = settings.external || {};
+    return NextResponse.json({
+      configured: true,
+      supabaseCallbackUrl: `${supabaseUrl}/auth/v1/callback`,
+      providers: {
+        google: Boolean(ext.google),
+        github: Boolean(ext.github),
+        microsoft: Boolean(ext.azure),
+      },
+    });
+  } catch {
+    return NextResponse.json({
+      configured: true,
+      supabaseCallbackUrl: `${supabaseUrl}/auth/v1/callback`,
+      providers: { google: null, github: null, microsoft: null },
+    });
+  }
+}
+
 export async function POST(req: NextRequest) {
   try {
     const ip = req.headers.get("x-forwarded-for") || "local";

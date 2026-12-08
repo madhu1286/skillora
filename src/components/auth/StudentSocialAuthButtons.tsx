@@ -87,8 +87,13 @@ export function StudentSocialAuthButtons({
 }) {
   const { toast } = useToast();
   const [busyProvider, setBusyProvider] = useState<StudentOAuthProvider | null>(null);
+  const [setupGuide, setSetupGuide] = useState<{
+    providerLabel: string;
+    callbackUrl: string;
+  } | null>(null);
 
   const startOAuth = async (p: (typeof PROVIDERS)[number]) => {
+    setSetupGuide(null);
     const supabase = getSupabaseBrowserClient();
     if (!supabase) {
       toast({
@@ -102,6 +107,34 @@ export function StudentSocialAuthButtons({
 
     setBusyProvider(p.id);
     try {
+      const statusRes = await fetch("/api/auth/oauth/student", {
+        cache: "no-store",
+      }).catch(() => null);
+      if (statusRes?.ok) {
+        const statusData = (await statusRes.json()) as {
+          supabaseCallbackUrl?: string | null;
+          providers?: Record<StudentOAuthProvider, boolean | null>;
+        };
+        if (statusData.providers?.[p.id] === false) {
+          const cb =
+            statusData.supabaseCallbackUrl ||
+            "https://<your-project>.supabase.co/auth/v1/callback";
+          setSetupGuide({
+            providerLabel: p.id === "microsoft" ? "Azure (Microsoft)" : p.label,
+            callbackUrl: cb,
+          });
+          toast({
+            type: "error",
+            title: `${p.label} OAuth Not Connected Yet`,
+            description: `Enable ${
+              p.id === "microsoft" ? "Azure" : p.label
+            } in Supabase Auth Providers with Client ID & Secret first.`,
+          });
+          setBusyProvider(null);
+          return;
+        }
+      }
+
       const origin = window.location.origin;
       const callbackParams = new URLSearchParams({ provider: p.id });
       if (nextUrl && nextUrl.startsWith("/")) {
@@ -166,6 +199,22 @@ export function StudentSocialAuthButtons({
           );
         })}
       </div>
+
+      {setupGuide && (
+        <div className="rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/30 p-3 text-[11px] text-amber-900 dark:text-amber-200 space-y-1">
+          <p className="font-bold">
+            Connect {setupGuide.providerLabel} in Supabase Auth Providers
+          </p>
+          <p>
+            Supabase currently reports <strong>{setupGuide.providerLabel}</strong> as disabled.
+            Enable it in Supabase Dashboard &rarr; Authentication &rarr; Providers using this
+            Callback URI:
+          </p>
+          <p className="font-mono break-all bg-white/70 dark:bg-slate-900/70 rounded px-2 py-1 select-all">
+            {setupGuide.callbackUrl}
+          </p>
+        </div>
+      )}
     </div>
   );
 }
