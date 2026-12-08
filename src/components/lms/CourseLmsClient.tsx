@@ -24,11 +24,12 @@ import {
   ShieldCheck,
   Star,
   Timer,
+  UserCheck,
   Video,
 } from "lucide-react";
 import { Badge, Card } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
-import { Input, Textarea } from "@/components/ui/input";
+import { Input, Select, Textarea } from "@/components/ui/input";
 import { ErrorState, LoadingState } from "@/components/ui/states";
 import { isDirectVideoUrl } from "@/components/ui/video-uploader";
 import { useToast } from "@/components/ui/toast";
@@ -64,7 +65,19 @@ interface LmsPayload {
     notes_title: string | null;
     status: string;
   }>;
-  enrollment: { status: string; progress_percent: string; enrolled_at?: string | null } | null;
+  enrollment: {
+    id?: string;
+    status: string;
+    progress_percent: string;
+    mentor_id?: string | null;
+    mentor_name?: string | null;
+    enrolled_at?: string | null;
+  } | null;
+  availableMentors?: Array<{
+    id: string;
+    display_name: string;
+    specialization: string;
+  }>;
   modules: Array<{
     id: string;
     module_order: number;
@@ -273,6 +286,8 @@ export function CourseLmsClient({ slug }: { slug: string }) {
   const [forumContent, setForumContent] = useState("");
   const [replyContent, setReplyContent] = useState<Record<string, string>>({});
   const [reviewForm, setReviewForm] = useState({ rating: 5, title: "", comment: "" });
+  const [chosenMentorId, setChosenMentorId] = useState("");
+  const [savingMentor, setSavingMentor] = useState(false);
 
   const loadCourse = useCallback(async () => {
     setLoading(true);
@@ -704,11 +719,66 @@ export function CourseLmsClient({ slug }: { slug: string }) {
               </Button>
             </a>
           )}
-          <Badge variant="cyan">
-            {data.eligibility.details.isFreeCourse
-              ? "Free Course • 80% Modules"
-              : `${data.eligibility.details.requiredExamPassPercent ?? 40}% Final Test Pass`}
-          </Badge>
+          {data.eligibility.details.isFreeCourse ? (
+            data.enrollment?.mentor_name ? (
+              <Badge variant="cyan" className="inline-flex items-center gap-1.5">
+                <UserCheck className="h-3.5 w-3.5" />
+                Mentor: {data.enrollment.mentor_name}
+              </Badge>
+            ) : data.enrollment?.id ? (
+              <div className="flex items-center gap-1.5">
+                <Select
+                  aria-label="Select Mentor"
+                  value={chosenMentorId}
+                  onChange={(e) => setChosenMentorId(e.target.value)}
+                  className="h-8 w-44 text-xs"
+                >
+                  <option value="">Select Mentor...</option>
+                  {(data.availableMentors || []).map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.display_name}
+                    </option>
+                  ))}
+                </Select>
+                <Button
+                  size="sm"
+                  disabled={!chosenMentorId || savingMentor}
+                  onClick={async () => {
+                    if (!chosenMentorId || !data.enrollment?.id) return;
+                    setSavingMentor(true);
+                    try {
+                      const res = await fetch("/api/student/actions", {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify({
+                          action: "select_mentor",
+                          enrollmentId: data.enrollment.id,
+                          mentorId: chosenMentorId,
+                        }),
+                      });
+                      const json = await res.json();
+                      if (!res.ok) {
+                        toast({ type: "error", title: "Mentor Error", description: json.error });
+                        return;
+                      }
+                      toast({ type: "success", title: "Mentor Selected", description: json.message });
+                      await loadCourse();
+                    } finally {
+                      setSavingMentor(false);
+                    }
+                  }}
+                >
+                  {savingMentor ? "Saving..." : "Select Mentor"}
+                </Button>
+              </div>
+            ) : (
+              <Badge variant="warning">Mentor Not Selected</Badge>
+            )
+          ) : (
+            <Badge variant="cyan">
+              {data.eligibility.details.requiredExamPassPercent ?? 40}% Final Test Pass
+            </Badge>
+          )}
           <Button
             variant="outline"
             size="sm"
@@ -1058,7 +1128,7 @@ export function CourseLmsClient({ slug }: { slug: string }) {
             </p>
             <p className="text-[11px] text-slate-500">
               {data.eligibility.details.isFreeCourse
-                ? "Complete 80% of course modules to unlock your verified Free Course Certificate."
+                ? "Complete 80% of course modules to unlock your verified Certificate."
                 : "Complete all weeks & score 75% in the 20-concept Final Assessment to earn your Certificate."}
             </p>
           </Card>

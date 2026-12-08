@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { query, queryOne } from "@/lib/db";
 import { AuthError, requireRole } from "@/lib/auth/session";
 import { checkCourseCertificateEligibility } from "@/lib/certificates/generator";
+import { getSelectableMentorsForCourse } from "@/lib/mentors/availability";
 
 export async function GET(
   _req: NextRequest,
@@ -40,12 +41,24 @@ export async function GET(
       id: string;
       status: string;
       progress_percent: string;
-      assigned_mentor_id: string | null;
+      mentor_id: string | null;
+      mentor_name: string | null;
       enrolled_at: string | null;
     }>(
-      `SELECT id, status, progress_percent::text, assigned_mentor_id,
-              COALESCE(enrolled_at, created_at)::text AS enrolled_at
-       FROM enrollments WHERE user_id = $1 AND course_id = $2`,
+      `SELECT e.id, e.status, e.progress_percent::text,
+              COALESCE(
+                e.assigned_mentor_id,
+                e.preferred_mentor_id,
+                (SELECT cm.mentor_id FROM course_mentors cm WHERE cm.course_id = e.course_id ORDER BY cm.created_at DESC LIMIT 1)
+              ) AS mentor_id,
+              COALESCE(
+                m.display_name,
+                (SELECT m2.display_name FROM course_mentors cm JOIN mentors m2 ON m2.id = cm.mentor_id WHERE cm.course_id = e.course_id ORDER BY cm.created_at DESC LIMIT 1)
+              ) AS mentor_name,
+              COALESCE(e.enrolled_at, e.created_at)::text AS enrolled_at
+       FROM enrollments e
+       LEFT JOIN mentors m ON m.id = COALESCE(e.assigned_mentor_id, e.preferred_mentor_id)
+       WHERE e.user_id = $1 AND e.course_id = $2`,
       [user.id, course.id]
     );
 
@@ -173,9 +186,16 @@ export async function GET(
       ),
     ]);
 
+    const isFreeCourse = parseFloat(course.fee_amount || "0") <= 0;
+    const availableMentors =
+      isFreeCourse && enrollment && !enrollment.mentor_id
+        ? (await getSelectableMentorsForCourse(course.id)).mentors
+        : [];
+
     return NextResponse.json({
       course,
       enrollment,
+      availableMentors,
       modules: modulesRes.rows,
       lessons: lessonsRes.rows,
       lessonProgress: progressRes.rows,
