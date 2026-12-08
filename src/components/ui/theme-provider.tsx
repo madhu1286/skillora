@@ -22,6 +22,7 @@ import {
 } from "@/lib/themes/presets";
 
 const LEGACY_STORAGE_KEY = "grindit_up_theme";
+const USER_MODE_STORAGE_KEY = "grindit_up_user_theme_mode";
 const STUDIO_STORAGE_KEY = "grindit_up_theme_studio_v2";
 const CURRENT_LOGO_VERSION = 2;
 
@@ -218,32 +219,42 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   const [savingAppearance, setSavingAppearance] = useState(false);
 
   useEffect(() => {
-    let initial: StoredThemeConfig = { ...DEFAULT_CONFIG };
+    let initial: StoredThemeConfig = { ...DEFAULT_CONFIG, mode: "light" };
+    let explicitUserMode: ThemeMode | null = null;
     try {
+      const savedMode = window.localStorage.getItem(USER_MODE_STORAGE_KEY);
+      if (savedMode === "dark" || savedMode === "light") {
+        explicitUserMode = savedMode;
+      }
+
       const raw = window.localStorage.getItem(STUDIO_STORAGE_KEY);
       if (raw) {
-        initial = sanitizeConfig(JSON.parse(raw) as Partial<StoredThemeConfig>);
+        const parsed = sanitizeConfig(JSON.parse(raw) as Partial<StoredThemeConfig>);
+        initial = {
+          ...parsed,
+          // Default home page and public pages to light theme unless visitor explicitly chose dark
+          mode: explicitUserMode ?? "light",
+        };
       } else {
-        const savedLegacy = window.localStorage.getItem(
-          LEGACY_STORAGE_KEY
-        ) as ThemeMode | null;
-        if (savedLegacy === "dark" || savedLegacy === "light") {
-          initial.mode = savedLegacy;
-        }
+        initial.mode = explicitUserMode ?? "light";
       }
     } catch {
-      // Fallback to default config
+      // Fallback to default light config
     }
 
     setConfig(initial);
     setHydrated(true);
 
-    // Sync Admin-published appearance settings from database for all users
+    // Sync Admin-published palettes, font & branding from database while keeping light as default
     fetch("/api/theme", { cache: "no-store" })
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (data?.config && typeof data.config === "object") {
-          setConfig(sanitizeConfig(data.config as Partial<StoredThemeConfig>));
+          const remote = sanitizeConfig(data.config as Partial<StoredThemeConfig>);
+          setConfig((prev) => ({
+            ...remote,
+            mode: explicitUserMode ?? prev.mode,
+          }));
         }
       })
       .catch(() => {
@@ -292,7 +303,9 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
       const res = await fetch("/api/theme", {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: nextConfig }),
+        body: JSON.stringify({
+          config: { ...nextConfig, mode: "light" as ThemeMode },
+        }),
       });
       const json = await res.json();
       if (!res.ok) {
@@ -310,21 +323,26 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setMode = useCallback((nextMode: ThemeMode) => {
+    try {
+      window.localStorage.setItem(USER_MODE_STORAGE_KEY, nextMode);
+    } catch {
+      // Ignore storage errors
+    }
     setConfig((prev) => ({ ...prev, mode: nextMode }));
   }, []);
 
   const toggleTheme = useCallback(() => {
     setConfig((prev) => {
-      const next: StoredThemeConfig = {
+      const nextMode: ThemeMode = prev.mode === "light" ? "dark" : "light";
+      try {
+        window.localStorage.setItem(USER_MODE_STORAGE_KEY, nextMode);
+      } catch {
+        // Ignore storage errors
+      }
+      return {
         ...prev,
-        mode: prev.mode === "light" ? "dark" : "light",
+        mode: nextMode,
       };
-      void fetch("/api/theme", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ config: next }),
-      }).catch(() => {});
-      return next;
     });
   }, []);
 

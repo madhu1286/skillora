@@ -8,11 +8,14 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  Moon,
   ShieldCheck,
+  Sun,
   X,
 } from "lucide-react";
 import { GrinditUpLogo } from "@/components/brand/GrinditUpLogo";
 import { Button } from "@/components/ui/button";
+import { useTheme } from "@/components/ui/theme-provider";
 import { cn } from "@/lib/utils";
 import type { SessionUser } from "@/types";
 
@@ -41,6 +44,7 @@ let cachedNavUser: SessionUser | null | undefined = undefined;
 export function PublicNavbar() {
   const pathname = usePathname();
   const router = useRouter();
+  const { mode, setMode } = useTheme();
   const [open, setOpen] = useState(false);
   const [user, setUser] = useState<SessionUser | null>(
     cachedNavUser === undefined ? null : cachedNavUser
@@ -131,7 +135,7 @@ export function PublicNavbar() {
                 key={item.label}
                 href={item.href}
                 className={cn(
-                  "rounded-lg px-2 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
+                  "rounded-lg px-1.5 py-1.5 text-[13px] font-medium whitespace-nowrap transition-colors",
                   active
                     ? "bg-violet-50 text-violet-700 dark:bg-violet-950/60 dark:text-cyan-300"
                     : "text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-white"
@@ -143,10 +147,47 @@ export function PublicNavbar() {
           })}
         </nav>
 
-        <div className="flex items-center gap-2 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
+          <div
+            role="group"
+            aria-label="Theme switcher"
+            className="inline-flex items-center rounded-full border border-[var(--border)] bg-[var(--muted)] p-0.5 shrink-0"
+          >
+            <button
+              type="button"
+              onClick={() => setMode("light")}
+              aria-label="Light theme"
+              aria-pressed={mode === "light"}
+              title="Light theme"
+              className={cn(
+                "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer",
+                mode === "light"
+                  ? "bg-white text-amber-500 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              )}
+            >
+              <Sun className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("dark")}
+              aria-label="Dark theme"
+              aria-pressed={mode === "dark"}
+              title="Dark theme"
+              className={cn(
+                "inline-flex h-7 w-7 items-center justify-center rounded-full transition-all cursor-pointer",
+                mode === "dark"
+                  ? "bg-slate-900 text-cyan-300 shadow-xs"
+                  : "text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white"
+              )}
+            >
+              <Moon className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
           <Link
             href="/verify"
-            className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100"
+            className="hidden md:inline-flex items-center gap-1.5 rounded-lg px-2 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 text-cyan-700 dark:text-cyan-300 bg-cyan-50 dark:bg-cyan-950/50 hover:bg-cyan-100"
           >
             <ShieldCheck className="h-3.5 w-3.5 shrink-0" />
             Verify ID
